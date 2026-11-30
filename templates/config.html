@@ -99,6 +99,25 @@
                         </label>
                     </div>
                 </div>
+                <hr class="my-6 w-[50%] mx-auto border-indigo-200 dark:border-gray-700" />
+                <div>
+                    <h3 class="font-medium text-gray-900 dark:text-gray-100">Selection Search</h3>
+                    <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                        Choose the search page opened when you select text in the reader.
+                        Use <code>%s</code> where the selected text should be inserted, or omit it to add the text as a <code>q</code> parameter.
+                    </p>
+                </div>
+                <div class="mt-4">
+                    <label for="search-url-input" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Search URL</label>
+                    <div class="grid sm:grid-cols-[1fr_auto] gap-4">
+                        <input id="search-url-input" name="search-url" type="url" placeholder="https://www.google.com/search?q=%s" class="block w-full rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                        <button id="reset-search-url-btn" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg bg-gray-100 dark:bg-gray-700 px-4 py-2 text-sm font-semibold text-gray-700 dark:text-gray-300 shadow-sm ring-1 ring-inset ring-gray-300 dark:ring-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors">
+                            <i class="fas fa-rotate-left"></i>
+                            <span>Reset</span>
+                        </button>
+                    </div>
+                    <p id="search-url-status" class="text-sm text-gray-500 dark:text-gray-400 mt-2" aria-live="polite"></p>
+                </div>
             </section>
 
             <!-- Accessibility Section -->

@@ -32,6 +32,7 @@ import {
 } from "./helpers.js";
 
 import { createUserFiles, renderUserPdfs } from './library.js';
+import { initSelectionSearch } from './selectionSearch.js';
 
 // Import UI
 import {
@@ -2724,6 +2725,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setBodyFont();
     renderNotifications(appState);
     updateCurrentUserUI(appState);
+    initSelectionSearch();
 
     // The library is the default screen.
     showLibrary();

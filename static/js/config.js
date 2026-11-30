@@ -11,6 +11,7 @@
  */
 
 import { setBodyFont, handlePrefs } from "./helpers.js";
+import { DEFAULT_SEARCH_URL, isValidSearchUrlTemplate } from "./searchSettings.js";
 
 const clearCacheButton = document.getElementById('clear-cache');
 
@@ -24,6 +25,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const cacheSizeDisplay = document.getElementById('cache-size-display');
     const chunkSizeSlider = document.getElementById('chunk-size-slider');
     const chunkSizeDisplay = document.getElementById('chunk-size-display');
+    const searchUrlInput = document.getElementById('search-url-input');
+    const resetSearchUrlBtn = document.getElementById('reset-search-url-btn');
+    const searchUrlStatus = document.getElementById('search-url-status');
 
     const downloadStatus = document.getElementById('download-status');
     const googleVoiceInput = document.getElementById('google-voice');
@@ -192,6 +196,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (prefs.useBlackBG) {
             document.querySelector('#pureblack-bg-toggle').checked = true;
         }
+
+        searchUrlInput.value = prefs.selectionSearchUrl || DEFAULT_SEARCH_URL;
     }
 
     clearCacheButton.addEventListener('click', async () => {
@@ -353,6 +359,41 @@ document.addEventListener('DOMContentLoaded', () => {
     pureblackBgToggle.addEventListener('change', (e) => {
         prefs.useBlackBG = e.target.checked;
         handlePrefs(prefs);
+    });
+
+    function setSearchUrlStatus(message, isError = false) {
+        searchUrlStatus.textContent = message;
+        searchUrlStatus.classList.toggle('text-red-500', isError);
+        searchUrlStatus.classList.toggle('text-gray-500', !isError);
+        searchUrlStatus.classList.toggle('dark:text-gray-400', !isError);
+    }
+
+    searchUrlInput.addEventListener('change', () => {
+        const value = searchUrlInput.value.trim();
+
+        if (!value) {
+            searchUrlInput.value = DEFAULT_SEARCH_URL;
+            prefs.selectionSearchUrl = DEFAULT_SEARCH_URL;
+            handlePrefs(prefs);
+            setSearchUrlStatus('Using the default Google search URL.');
+            return;
+        }
+
+        if (!isValidSearchUrlTemplate(value)) {
+            setSearchUrlStatus('Enter a valid http(s) URL. Use %s where the selected text should go.', true);
+            return;
+        }
+
+        prefs.selectionSearchUrl = value;
+        handlePrefs(prefs);
+        setSearchUrlStatus('Search URL saved.');
+    });
+
+    resetSearchUrlBtn.addEventListener('click', () => {
+        searchUrlInput.value = DEFAULT_SEARCH_URL;
+        prefs.selectionSearchUrl = DEFAULT_SEARCH_URL;
+        handlePrefs(prefs);
+        setSearchUrlStatus('Reset to the default Google search URL.');
     });
 
     // Add events to highlight buttons

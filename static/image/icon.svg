@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="112 119 302 302" width="100%" height="100%">
+  <!-- Main Logo Group: Square viewBox with a minimal 6px border around the outermost strokes -->
+  <g fill="none" stroke="#18181B" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    
+    <!-- Speech Bubble Outline -->
+    <path d="
+      M 176 164
+      H 268
+      A 52 52 0 0 1 320 216
+      V 280
+      A 52 52 0 0 1 268 332
+      H 244
+      C 231 332, 222 337, 212 346
+      L 188 367
+      C 182 372, 174 368, 174 360
+      V 344
+      C 174 336, 169 332, 161 331
+      A 52 52 0 0 1 124 280
+      V 216
+      A 52 52 0 0 1 176 164
+      Z
+    " />
+
+    <!-- Inner Text Lines (Left-aligned, progressive lengths) -->
+    <line x1="168" y1="216" x2="274" y2="216" />
+    <line x1="168" y1="252" x2="250" y2="252" />
+    <line x1="168" y1="288" x2="222" y2="288" />
+
+    <!-- Sound / Signal Waves (Concentric arcs centered at y=248) -->
+    <!-- Inner Wave -->
+    <path d="M 352 196 A 76 76 0 0 1 352 300" />
+    
+    <!-- Outer Wave -->
+    <path d="M 374 166 A 114 114 0 0 1 374 330" />
+
+  </g>
+</svg>
