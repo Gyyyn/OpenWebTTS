@@ -62,6 +62,7 @@ import {
     renderOnlineBooks,
     renderOnlinePodcasts,
     renderPage,
+    rerenderPdfPages,
     renderTextPage,
     paginateBookText,
     clearHighlights,
@@ -69,7 +70,7 @@ import {
     updateActiveChapter,
     saveReadingProgress,
     loadReadingProgress,
-    scrollToActiveTextChunk
+    scrollToActiveReadingPosition
 } from "./books.js"
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -533,8 +534,11 @@ document.addEventListener('DOMContentLoaded', () => {
             // Render two pages to kickstart infinite scroll.
             if (pdfData) {
                 appState.variables.pdfDoc = await pdfjsLib.getDocument({ data: pdfData, }).promise;
-                const lastPage = parseInt(localStorage.getItem(appState.variables.pdfDoc.fingerprints[0])) || 1;
-                renderPage(appState, lastPage - 1);
+                const savedPage = Number.parseInt(localStorage.getItem(appState.variables.pdfDoc.fingerprints[0]), 10);
+                const lastPage = Number.isFinite(savedPage)
+                    ? Math.max(1, Math.min(savedPage, appState.variables.pdfDoc.numPages))
+                    : 1;
+                if (lastPage > 1) renderPage(appState, lastPage - 1);
                 renderPage(appState, lastPage);
             } else {
                 resetPdfView(appState);
@@ -671,6 +675,18 @@ document.addEventListener('DOMContentLoaded', () => {
     // 1 means forwards, -1 means backwards.
     async function handlePageChange(dir = 1) {
         const finishedPageNum = Number.parseInt(appState.variables.currentReadingPage.dataset.page);
+        const totalPages = appState.variables.pdfDoc
+            ? appState.variables.pdfDoc.numPages
+            : appState.variables.totalTextPages;
+
+        // Reaching the end of the document should stop narration instead of
+        // re-reading the last page.
+        if (dir === 1 && finishedPageNum >= totalPages) {
+            stopAudioQueue();
+            return;
+        }
+        if (dir === -1 && finishedPageNum <= 1) return;
+
         let lastAvailablePage = 0;
         appState.variables.currentChunkIndex = 0; // Reset chunk index, important for playAudioQueue 
 
@@ -701,13 +717,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // If we haven't found the page we need, maybe we need to load it.
         if (dir === 1 && finishedPageNum >= lastAvailablePage) {
-            // Load next page
-            if (appState.variables.pdfDoc) await renderPage(appState, lastAvailablePage + 1, true, true);
+            // Load next page and extract its text so narration can continue.
+            if (appState.variables.pdfDoc) await renderPage(appState, lastAvailablePage + 1, false, true);
             else renderTextPage(appState, lastAvailablePage + 1, true);
             lastAvailablePage = -1;
         } else if (dir === -1 && finishedPageNum <= 1) {
             // Load previous page
-            if (appState.variables.pdfDoc) await renderPage(appState, lastAvailablePage - 1, true, false);
+            if (appState.variables.pdfDoc) await renderPage(appState, lastAvailablePage - 1, false, false);
             else renderTextPage(appState, lastAvailablePage - 1, false);
             lastAvailablePage = -1;
         }
@@ -756,10 +772,10 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 highlightChunk(currentAudio.text); // Plain text
             }
-
-            // Keep the text/EPUB reader following the spoken chunk.
-            requestAnimationFrame(() => scrollToActiveTextChunk(appState));
         }
+
+        // Keep the reader following the spoken chunk (text/EPUB and PDF).
+        requestAnimationFrame(() => scrollToActiveReadingPosition(appState));
 
         appState.elements.audioPlayer.src = currentAudio.url;
         appState.elements.downloadAudioBtn.href = currentAudio.url;
@@ -1423,11 +1439,43 @@ document.addEventListener('DOMContentLoaded', () => {
     appState.functions.updateZoomUI = updateZoomUI;
     updateZoomUI(appState);
 
+    let isPdfZooming = false;
+
+    async function applyPdfZoom(newScale) {
+        if (isPdfZooming) return;
+        isPdfZooming = true;
+
+        appState.variables.currentScale = newScale;
+        updateZoomUI(appState);
+
+        // Prevent overlapping re-renders while a zoom frame is being drawn.
+        appState.elements.zoomInBtn.disabled = true;
+        appState.elements.zoomOutBtn.disabled = true;
+        if (appState.elements.zoomLevelBtn) appState.elements.zoomLevelBtn.disabled = true;
+
+        try {
+            await rerenderPdfPages(appState);
+
+            // Re-apply the active chunk highlight at the new scale if the
+            // reader is currently listening.
+            const currentAudio = appState.variables.audioQueue?.[appState.variables.currentChunkIndex];
+            const isListening = appState.variables.isPlaying || appState.variables.isPaused;
+            if (isListening && currentAudio?.text && appState.variables.currentReadingPage) {
+                await highlightPdfChunk(currentAudio.text);
+                requestAnimationFrame(() => scrollToActiveReadingPosition(appState));
+            }
+        } catch (error) {
+            console.error('Failed to apply PDF zoom:', error);
+        } finally {
+            isPdfZooming = false;
+            if (appState.elements.zoomLevelBtn) appState.elements.zoomLevelBtn.disabled = false;
+            updateZoomUI(appState);
+        }
+    }
+
     appState.elements.zoomInBtn.addEventListener('click', () => {
         if (appState.variables.pdfDoc) {
-            appState.variables.currentScale += 0.25;
-            renderPage(appState, appState.variables.currentPageNum);
-            updateZoomUI(appState);
+            applyPdfZoom(appState.variables.currentScale + 0.25);
             return;
         }
         appState.variables.textZoom = Math.min(200, (appState.variables.textZoom || 100) + 10);
@@ -1437,9 +1485,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     appState.elements.zoomOutBtn.addEventListener('click', () => {
         if (appState.variables.pdfDoc) {
-            appState.variables.currentScale = Math.max(0.25, appState.variables.currentScale - 0.25);
-            renderPage(appState, appState.variables.currentPageNum);
-            updateZoomUI(appState);
+            applyPdfZoom(Math.max(0.25, appState.variables.currentScale - 0.25));
             return;
         }
         appState.variables.textZoom = Math.max(70, (appState.variables.textZoom || 100) - 10);
@@ -1449,8 +1495,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     appState.elements.zoomLevelBtn?.addEventListener('click', () => {
         if (appState.variables.pdfDoc) {
-            appState.variables.currentScale = 1.5;
-            renderPage(appState, appState.variables.currentPageNum);
+            applyPdfZoom(1.5);
         } else {
             appState.variables.textZoom = 100;
             localStorage.setItem('text-zoom', '100');

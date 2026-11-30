@@ -536,12 +536,16 @@ export function renderOnlinePodcasts(appState) {
  */
 export async function renderPage(appState, num, skipTextExtraction = false, append = true) {
     if (!appState.variables.pdfDoc) return;
+
+    const pageNumber = Number.parseInt(num, 10);
+    if (!Number.isFinite(pageNumber) || pageNumber < 1 || pageNumber > appState.variables.pdfDoc.numPages) return;
+
     appState.elements.pdfViewerWrapper.classList.remove('hidden');
     appState.elements.textboxViewerWrapper.classList.add('hidden');
     appState.elements.zoomInBtn.disabled = false;
     appState.elements.zoomOutBtn.disabled = false;
     appState.functions.updateZoomUI?.(appState);
-    appState.variables.currentPageNum = num;
+    appState.variables.currentPageNum = pageNumber;
 
     const renderSinglePage = async (pageNumber, container) => {
         const canvas = document.createElement('canvas');
@@ -589,18 +593,18 @@ export async function renderPage(appState, num, skipTextExtraction = false, appe
     };
 
     if (appState.variables.isTwoPageView) {
-        const page1Text = await renderSinglePage(num, appState.elements.pdfViewer, append);
+        const page1Text = await renderSinglePage(pageNumber, appState.elements.pdfViewer, append);
         let page2Text = '';
 
-        if (num + 1 <= appState.variables.pdfDoc.numPages)
-        page2Text = await renderSinglePage(num + 1, appState.elements.pdfViewer, append);
+        if (pageNumber + 1 <= appState.variables.pdfDoc.numPages)
+        page2Text = await renderSinglePage(pageNumber + 1, appState.elements.pdfViewer, append);
 
         if (!skipTextExtraction) {
             const combinedText = page1Text + ' ' + page2Text;
             appState.elements.textDisplay.textContent = combinedText;
         }
     } else {
-        const pageText = await renderSinglePage(num, appState.elements.pdfViewer);
+        const pageText = await renderSinglePage(pageNumber, appState.elements.pdfViewer);
         if (!skipTextExtraction)
         appState.elements.textDisplay.textContent = pageText;
     }
@@ -609,6 +613,117 @@ export async function renderPage(appState, num, skipTextExtraction = false, appe
         appState.variables.localBooks[appState.variables.activeBook.id].text = appState.elements.textDisplay.textContent;
         saveLocalBooks(appState);
     }
+}
+
+/**
+ * Re-renders every PDF page already in the viewer at the current scale.
+ * Unlike renderPage(), this never appends new pages, so zooming resizes the
+ * existing canvases instead of duplicating them.
+ * @param {object} appState The main appState object.
+ */
+export async function rerenderPdfPages(appState) {
+    const pdfDoc = appState.variables.pdfDoc;
+    if (!pdfDoc) return;
+
+    const viewer = appState.elements.pdfViewer;
+    const allCanvases = Array.from(viewer.querySelectorAll('canvas[data-page]'));
+    if (allCanvases.length === 0) return;
+
+    // Drop invalid pages and duplicates left behind by older renders, so a
+    // zoom also cleans up the document structure.
+    const seenPages = new Set();
+    const entries = [];
+
+    allCanvases.forEach((canvas) => {
+        const pageNumber = Number.parseInt(canvas.dataset.page, 10);
+        if (!Number.isFinite(pageNumber) || pageNumber < 1 || pageNumber > pdfDoc.numPages || seenPages.has(pageNumber)) {
+            canvas.remove();
+            return;
+        }
+        seenPages.add(pageNumber);
+        entries.push({ canvas, pageNumber });
+    });
+
+    if (entries.length === 0) return;
+
+    // If the current reading page was a duplicate that just got removed,
+    // point the reader at the surviving canvas for the same page.
+    const readingPageNum = Number.parseInt(appState.variables.currentReadingPage?.dataset?.page, 10);
+    if (appState.variables.currentReadingPage && !viewer.contains(appState.variables.currentReadingPage)) {
+        const replacement = entries.find(({ pageNumber }) => pageNumber === readingPageNum);
+        if (replacement) appState.variables.currentReadingPage = replacement.canvas;
+    }
+
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+    const viewportCenter = viewportHeight / 2;
+
+    // Anchor on the page under the viewport center, so the text the reader is
+    // looking at stays in roughly the same place after the zoom.
+    let anchor = entries.find(({ canvas }) => {
+        const rect = canvas.getBoundingClientRect();
+        return rect.top <= viewportCenter && rect.bottom >= viewportCenter;
+    });
+
+    if (!anchor) {
+        anchor = entries.find(({ canvas }) => canvas === appState.variables.currentReadingPage)
+            || entries.find(({ canvas }) => Number.parseInt(canvas.dataset.page, 10) === appState.variables.currentPageNum)
+            || entries[0];
+    }
+
+    const anchorRect = anchor.canvas.getBoundingClientRect();
+    const anchorFraction = anchorRect.height > 0
+        ? Math.max(0, Math.min(1, (viewportCenter - anchorRect.top) / anchorRect.height))
+        : 0;
+
+    const scale = appState.variables.currentScale;
+
+    // Pre-render to off-screen canvases so the visible pages are never painted
+    // blank while PDF.js redraws them at the new scale.
+    const rendered = await Promise.all(entries.map(async (entry) => {
+        try {
+            const page = await pdfDoc.getPage(entry.pageNumber);
+            const viewport = page.getViewport({ scale });
+            const offscreen = document.createElement('canvas');
+            offscreen.width = viewport.width;
+            offscreen.height = viewport.height;
+            await page.render({
+                canvasContext: offscreen.getContext('2d'),
+                viewport
+            }).promise;
+            return { ...entry, viewport, offscreen };
+        } catch (error) {
+            console.warn(`Could not re-render PDF page ${entry.pageNumber} at the new zoom level:`, error);
+            return { ...entry, viewport: null, offscreen: null };
+        }
+    }));
+
+    // Apply all size changes in one batch, then restore the anchored position.
+    rendered.forEach(({ canvas, viewport }) => {
+        if (!viewport) return;
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+    });
+
+    if (viewportHeight > 0) {
+        const newRect = anchor.canvas.getBoundingClientRect();
+        const desiredTop = viewportCenter - anchorFraction * newRect.height;
+        const scrollDelta = newRect.top - desiredTop;
+        if (Number.isFinite(scrollDelta) && Math.abs(scrollDelta) > 0.5) {
+            window.scrollBy(0, scrollDelta);
+        }
+    }
+
+    // Copy the bitmaps into the visible canvases synchronously, before the
+    // browser gets a chance to paint the resized (cleared) canvases.
+    rendered.forEach(({ canvas, offscreen }) => {
+        if (!offscreen) return;
+        canvas.getContext('2d').drawImage(offscreen, 0, 0);
+    });
+
+    // Existing PDF highlights use the old scale, so clear them; the caller can
+    // re-apply the active highlight if playback is running.
+    clearHighlights(appState);
+    appState.functions.updateZoomUI?.(appState);
 }
 
 /**
@@ -801,15 +916,62 @@ export function clearHighlights(appState) {
     if (highlightLayer) highlightLayer.innerHTML = '';
 }
 
+const FOLLOW_ANCHOR_RATIO = 0.32;
+const FOLLOW_COMFORT_TOP_RATIO = 0.12;
+const FOLLOW_COMFORT_BOTTOM_RATIO = 0.72;
+
 /**
- * Scrolls the text/EPUB reader so the chunk currently being spoken stays in
- * view. This mirrors the automatic page progression used for PDFs and only
- * runs while audio playback is active.
+ * Scrolls a target into the reader's comfortable follow position.
+ * @param {Element|null} target The element being spoken.
+ * @returns {boolean} Whether the target was usable.
+ */
+function scrollTargetToReadingPosition(target) {
+    if (!target || !target.isConnected) return false;
+
+    const rect = target.getBoundingClientRect();
+    if (!rect || rect.height === 0) return false;
+
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+    if (viewportHeight === 0) return false;
+
+    // Leave the target alone while it is already in a comfortable reading band;
+    // this avoids fighting the user's scroll position on every chunk.
+    const comfortableTop = viewportHeight * FOLLOW_COMFORT_TOP_RATIO;
+    const comfortableBottom = viewportHeight * FOLLOW_COMFORT_BOTTOM_RATIO;
+    if (rect.top >= comfortableTop && rect.bottom <= comfortableBottom) return true;
+
+    // Otherwise bring the active text back to roughly a third of the way down
+    // the viewport, leaving some context above and below.
+    const anchorOffset = viewportHeight * FOLLOW_ANCHOR_RATIO;
+    const targetTop = window.scrollY + rect.top;
+
+    window.scrollTo({
+        top: Math.max(0, targetTop - anchorOffset),
+        behavior: 'smooth'
+    });
+    return true;
+}
+
+/**
+ * Scrolls the reader so the chunk currently being spoken stays in view.
+ * Works for text/EPUB pages and for PDF pages, and only runs while audio
+ * playback is active.
  * @param {object} appState The main appState object.
  */
-export function scrollToActiveTextChunk(appState) {
-    if (appState.variables.pdfDoc) return;
+export function scrollToActiveReadingPosition(appState) {
     if (!appState.variables.isPlaying || appState.variables.isPaused) return;
+
+    if (appState.variables.pdfDoc) {
+        // PDF highlights are positioned over the page canvases, so their
+        // document position is the exact spot being spoken.
+        const highlightLayer = document.getElementById('highlight-layer');
+        const highlight = highlightLayer?.querySelector('.pdf-highlight');
+        if (highlight && scrollTargetToReadingPosition(highlight)) return;
+
+        // Fall back to the page itself when no highlight is available yet.
+        scrollTargetToReadingPosition(appState.variables.currentReadingPage);
+        return;
+    }
 
     const readingPage = appState.variables.currentReadingPage;
     if (!readingPage || !readingPage.isConnected) return;
@@ -818,27 +980,7 @@ export function scrollToActiveTextChunk(appState) {
     // highlight whole blocks. Fall back to the page itself when nothing has
     // been highlighted yet.
     const target = readingPage.querySelector('.highlight') || readingPage;
-    const rect = target.getBoundingClientRect();
-    if (!rect || rect.height === 0) return;
-
-    const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
-    if (viewportHeight === 0) return;
-
-    // Leave the text alone while it is already in a comfortable reading band;
-    // this avoids fighting the user's scroll position on every chunk.
-    const comfortableTop = viewportHeight * 0.12;
-    const comfortableBottom = viewportHeight * 0.72;
-    if (rect.top >= comfortableTop && rect.bottom <= comfortableBottom) return;
-
-    // Otherwise bring the active text back to roughly a third of the way down
-    // the viewport, leaving some context above and below.
-    const anchorOffset = viewportHeight * 0.32;
-    const targetTop = window.scrollY + rect.top;
-
-    window.scrollTo({
-        top: Math.max(0, targetTop - anchorOffset),
-        behavior: 'smooth'
-    });
+    scrollTargetToReadingPosition(target);
 }
 
 /**
