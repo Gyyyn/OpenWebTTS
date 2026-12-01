@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 from langdetect import detect
 
 # Import shared objects from app.py
-from config import templates, STATIC_DIR, AUDIO_DIR, AUDIO_CACHE_DIR, COQUI_DIR, PIPER_DIR, KOKORO_DIR, USERS_DIR, DEVICE, SECRET_KEY
+from config import templates, STATIC_DIR, AUDIO_DIR, AUDIO_CACHE_DIR, COQUI_DIR, PIPER_DIR, KOKORO_DIR, USERS_DIR, DEVICE, SECRET_KEY, HF_TOKEN
 
 # Import other function modules
 from functions.users import UserManager
@@ -82,6 +82,7 @@ class SynthesizeRequest(BaseModel):
     voice: str
     text: str
     api_key: Optional[str] = None
+    hf_token: Optional[str] = None
 
 class Voice(BaseModel):
     id: str
@@ -184,7 +185,7 @@ def get_kitten_voices() -> List[Voice]:
     return output
 
 # Get from HuggingFace.
-def get_phonon_voices() -> List[Voice]:
+def get_phonon_voices(hf_token: Optional[str] = None) -> List[Voice]:
     voices = []
     cache_dir = os.path.join(tempfile.gettempdir(), "openwebtts_cache")
     os.makedirs(cache_dir, exist_ok=True)
@@ -200,8 +201,10 @@ def get_phonon_voices() -> List[Voice]:
             need_download = False
 
     if need_download:
+        token = (hf_token or HF_TOKEN or "").strip()
+        headers = {"Authorization": f"Bearer {token}"} if token else None
         try:
-            response = requests.get(url, timeout=10)
+            response = requests.get(url, headers=headers, timeout=10)
             if response.status_code == 200:
                 with open(cache_file, "w", encoding="utf-8") as f:
                     f.write(response.text)
@@ -341,7 +344,7 @@ def _generate_audio_file(request: SynthesizeRequest, output_path: str):
         # ---
         elif request.engine == "phonon":
             phonon_process_audio = lazy_import_phonon()
-            phonon_process_audio(request.voice, request.lang, clean_text, output_path)
+            phonon_process_audio(request.voice, request.lang, clean_text, output_path, hf_token=request.hf_token)
         # ---
         # Or fail.
         # ---
@@ -445,7 +448,7 @@ async def voice_cloning(file: UploadFile = File(...)):
         raise HTTPException(status_code=500, detail=f"Failed to save voice sample. Reason: {str(e)}")
 
 @router.get("/api/voices", response_model=List[Voice])
-async def list_voices(engine: str, api_key: Optional[str] = None):
+async def list_voices(engine: str, api_key: Optional[str] = None, hf_token: Optional[str] = None):
     
     if engine == "coqui":
         return get_coqui_voices()
@@ -458,7 +461,7 @@ async def list_voices(engine: str, api_key: Optional[str] = None):
     elif engine == "kitten":
         return get_kitten_voices()
     elif engine == "phonon":
-        return get_phonon_voices()
+        return get_phonon_voices(hf_token=hf_token)
     elif engine == "gemini":
         return get_gemini_voices(api_key=api_key)
     else:
@@ -747,6 +750,7 @@ def _synthesize_audiobook_chunk(payload: dict, output_path: str) -> None:
         lang=payload.get("lang") or "en",
         text=payload["text"],
         api_key=payload.get("api_key"),
+        hf_token=payload.get("hf_token"),
     )
     _generate_audio_file(req, output_path)
 
@@ -809,6 +813,7 @@ class PodcastGenerate(BaseModel):
     voice: str
     lang: Optional[str] = 'en'
     api_key: Optional[str] = None
+    hf_token: Optional[str] = None
 
 class PodcastProgressUpdate(BaseModel):
     chapter_index: int = 0
@@ -1115,6 +1120,7 @@ async def generate_podcast_route(username: str, podcast: PodcastGenerate, reques
         "voice": podcast.voice,
         "lang": podcast.lang or "en",
         "api_key": podcast.api_key,
+        "hf_token": podcast.hf_token,
         "chapters": chapters,
     }
     audiobook_worker.save_manifest(podcast_id, manifest)
@@ -1190,6 +1196,7 @@ async def retry_podcast_route(username: str, podcast_id: str, request: Request):
             "voice": podcast_data.get("voice", ""),
             "lang": podcast_data.get("lang", "en"),
             "api_key": podcast_data.get("api_key"),
+            "hf_token": podcast_data.get("hf_token"),
             "chapters": chapters,
         }
         audiobook_worker.save_manifest(podcast_id, manifest)

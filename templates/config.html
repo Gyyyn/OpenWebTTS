@@ -206,6 +206,24 @@
 
                 <hr class="my-6 w-[50%] mx-auto border-indigo-200 dark:border-gray-700" />
 
+                <!-- Hugging Face access -->
+                <div>
+                    <h3 class="font-semibold text-gray-900 dark:text-gray-100">Hugging Face Access</h3>
+                    <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                        Some repositories are gated and require a Hugging Face access token.
+                        Create one <a class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline" href="https://huggingface.co/settings/tokens" target="_blank">here</a> after accepting the terms on the model's page.
+                    </p>
+                    <div class="mt-4">
+                        <label for="hf-token" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Hugging Face Access Token</label>
+                        <div class="grid sm:grid-cols-[1fr_auto] gap-4 mt-1">
+                            <input id="hf-token" name="hf-token" type="password" autocomplete="off" spellcheck="false" placeholder="hf_..." class="block w-full rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200 dark:placeholder-gray-400 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                            <button id="toggle-hf-token" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg bg-gray-100 dark:bg-gray-700 px-4 py-2 text-sm font-semibold text-gray-700 dark:text-gray-300 shadow-sm ring-1 ring-inset ring-gray-300 dark:ring-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors">Show</button>
+                        </div>
+                    </div>
+                </div>
+
+                <hr class="my-6 w-[50%] mx-auto border-indigo-200 dark:border-gray-700" />
+
                 <!-- Gemini / Google Cloud -->
                 <div>
                     <h3 class="font-semibold text-gray-900 dark:text-gray-100">Gemini/Google Cloud TTS</h3>

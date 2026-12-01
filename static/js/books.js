@@ -1059,6 +1059,78 @@ export function extractChapters(fullBookText, charsPerPage = 4000, textPages = n
     return chapters;
 }
 
+const pdfChapterCache = new WeakMap();
+
+/**
+ * Extracts chapter entries from a PDF's outline/bookmarks.
+ * @param {object} pdfDoc The PDF.js document.
+ * @returns {Promise<Array<{title: string, level: number, page: number}>>}
+ */
+export async function extractPdfChapters(pdfDoc) {
+    if (!pdfDoc || typeof pdfDoc.getOutline !== 'function') return [];
+
+    if (pdfChapterCache.has(pdfDoc)) return pdfChapterCache.get(pdfDoc);
+
+    const chaptersPromise = (async () => {
+        let outline;
+        try {
+            outline = await pdfDoc.getOutline();
+        } catch (error) {
+            console.debug('Could not read the PDF outline:', error);
+            return [];
+        }
+
+        if (!Array.isArray(outline) || outline.length === 0) return [];
+
+        const chapters = [];
+
+        const resolvePageNumber = async (dest) => {
+            if (!dest) return null;
+            try {
+                const destination = typeof dest === 'string'
+                    ? await pdfDoc.getDestination(dest)
+                    : dest;
+                if (!Array.isArray(destination) || destination.length === 0) return null;
+
+                const ref = destination[0];
+                const pageIndex = typeof ref === 'number'
+                    ? ref
+                    : await pdfDoc.getPageIndex(ref);
+
+                if (!Number.isFinite(pageIndex)) return null;
+                return Math.max(1, Math.min(pageIndex + 1, pdfDoc.numPages));
+            } catch (error) {
+                return null;
+            }
+        };
+
+        const walkOutline = async (items, level) => {
+            for (const item of items || []) {
+                const title = (item?.title || '').replace(/\s+/g, ' ').trim();
+                const page = title ? await resolvePageNumber(item.dest) : null;
+
+                if (title && page) {
+                    chapters.push({
+                        title,
+                        level: Math.min(level, 4),
+                        page
+                    });
+                }
+
+                if (Array.isArray(item?.items) && item.items.length > 0) {
+                    await walkOutline(item.items, level + 1);
+                }
+            }
+        };
+
+        await walkOutline(outline, 1);
+        return chapters;
+    })();
+
+    pdfChapterCache.set(pdfDoc, chaptersPromise);
+    return chaptersPromise;
+}
+
 /**
  * Saves finer reading progress (page, scrollRatio, chunkIndex) for the active book.
  * @param {object} appState The main appState object.
@@ -1125,13 +1197,50 @@ export function loadReadingProgress(bookId) {
 }
 
 /**
- * Navigates the text/EPUB reader to a specific chapter.
+ * Navigates the reader to a specific chapter.
  * @param {object} appState The main appState object.
- * @param {{title: string, level: number, charIndex: number, page: number}} chapter
- * @returns {{pageEl: Element|null, matchedHeading: Element|null}}
+ * @param {{title: string, level: number, charIndex?: number, page: number}} chapter
+ * @returns {Promise<{pageEl: Element|null, matchedHeading: Element|null}>}
  */
-export function goToChapter(appState, chapter) {
-    if (!chapter || appState.variables.pdfDoc) return { pageEl: null, matchedHeading: null };
+export async function goToChapter(appState, chapter) {
+    if (!chapter) return { pageEl: null, matchedHeading: null };
+
+    if (appState.variables.pdfDoc) {
+        const pdfDoc = appState.variables.pdfDoc;
+        const targetPage = Math.max(1, Math.min(Number.parseInt(chapter.page, 10) || 1, pdfDoc.numPages));
+
+        if (appState.variables.isPlaying || appState.variables.isPaused) {
+            appState.functions.stopAudioQueue?.();
+        }
+
+        appState.functions.disconnectUpwardsScroll?.();
+        clearHighlights(appState);
+        appState.elements.pdfViewer.innerHTML = '';
+
+        // Render the preceding page above so upwards infinite scroll does not
+        // fire immediately after the jump.
+        if (targetPage > 1) await renderPage(appState, targetPage - 1, false, true);
+        await renderPage(appState, targetPage, false, true);
+
+        const pageEl = appState.elements.pdfViewer.querySelector(`[data-page="${targetPage}"]`);
+        if (pageEl) pageEl.scrollIntoView({ behavior: 'instant', block: 'start' });
+        else window.scrollTo({ top: 0, behavior: 'instant' });
+
+        appState.variables.currentPageNum = targetPage;
+        appState.variables.currentMostVisiblePage = pageEl;
+        appState.variables.currentReadingPage = pageEl;
+
+        const fingerprint = pdfDoc.fingerprints?.[0];
+        if (fingerprint) localStorage.setItem(fingerprint, String(targetPage));
+
+        updateCurrentPage(appState);
+
+        requestAnimationFrame(() => {
+            appState.functions.resetUpwardsScroll?.();
+        });
+
+        return { pageEl, matchedHeading: null };
+    }
 
     const targetPage = Math.max(1, Math.min(chapter.page, appState.variables.totalTextPages || 1));
     appState.functions.disconnectUpwardsScroll?.();
@@ -1171,20 +1280,25 @@ export function goToChapter(appState, chapter) {
 /**
  * Jumps to a chapter and starts TTS playback from that chapter's heading.
  * @param {object} appState The main appState object.
- * @param {{title: string, level: number, charIndex: number, page: number}} chapter
+ * @param {{title: string, level: number, charIndex?: number, page: number}} chapter
  */
-export function playFromChapter(appState, chapter) {
-    if (!chapter || appState.variables.pdfDoc) return;
+export async function playFromChapter(appState, chapter) {
+    if (!chapter) return;
 
     if (appState.variables.isPlaying || appState.variables.isPaused) {
         appState.functions.stopAudioQueue?.();
     }
 
-    const { pageEl, matchedHeading } = goToChapter(appState, chapter);
+    const { pageEl, matchedHeading } = await goToChapter(appState, chapter);
     if (!pageEl) return;
 
     appState.variables.currentMostVisiblePage = pageEl;
     appState.variables.currentReadingPage = pageEl;
+
+    if (appState.variables.pdfDoc) {
+        appState.functions.startSpeechGeneration?.(0);
+        return;
+    }
 
     let startChunkIndex = 0;
     const pageText = pageEl.textContent.trim();
@@ -1218,7 +1332,12 @@ export function updateActiveChapter(appState) {
     if (!chapterList || !chapters || chapters.length === 0) return;
 
     const visiblePageAttr = appState.variables.currentMostVisiblePage?.dataset?.page;
-    const currentPage = Number.parseInt(visiblePageAttr, 10) || appState.variables.textCurrentPage || 1;
+    let currentPage = Number.parseInt(visiblePageAttr, 10);
+    if (!Number.isFinite(currentPage)) {
+        currentPage = appState.variables.pdfDoc
+            ? (Number.parseInt(appState.variables.currentPageNum, 10) || 1)
+            : (appState.variables.textCurrentPage || 1);
+    }
 
     let activeIndex = 0;
     for (let i = 0; i < chapters.length; i++) {
@@ -1243,30 +1362,15 @@ export function updateActiveChapter(appState) {
 }
 
 /**
- * Populates the chapter selection box inside #book-info.
+ * Renders the chapter list UI from already-extracted chapters.
  * @param {object} appState The main appState object.
+ * @param {Array<{title: string, level: number, page: number}>} chapters
  */
-export function renderChapterList(appState) {
+function renderChapterItems(appState, chapters) {
     const container = appState.elements.chapterSelectContainer;
     const list = appState.elements.chapterList;
     const countEl = appState.elements.chapterCount;
     if (!container || !list) return;
-
-    list.innerHTML = '';
-
-    if (appState.variables.pdfDoc) {
-        appState.variables.bookChapters = [];
-        container.classList.add('hidden');
-        if (countEl) countEl.textContent = '';
-        return;
-    }
-
-    const chapters = extractChapters(
-        appState.variables.fullBookText,
-        appState.variables.charsPerPage,
-        appState.variables.textPages
-    );
-    appState.variables.bookChapters = chapters;
 
     if (chapters.length === 0) {
         container.classList.add('hidden');
@@ -1323,4 +1427,35 @@ export function renderChapterList(appState) {
     });
 
     updateActiveChapter(appState);
+}
+
+/**
+ * Populates the chapter selection box inside #book-info. Uses the PDF outline
+ * for PDFs and heading extraction for text/EPUB books.
+ * @param {object} appState The main appState object.
+ */
+export async function renderChapterList(appState) {
+    const container = appState.elements.chapterSelectContainer;
+    const list = appState.elements.chapterList;
+    if (!container || !list) return;
+
+    list.innerHTML = '';
+
+    let chapters;
+    if (appState.variables.pdfDoc) {
+        const pdfDoc = appState.variables.pdfDoc;
+        appState.variables.bookChapters = [];
+        chapters = await extractPdfChapters(pdfDoc);
+        // The user may have switched books while the outline was loading.
+        if (appState.variables.pdfDoc !== pdfDoc) return;
+    } else {
+        chapters = extractChapters(
+            appState.variables.fullBookText,
+            appState.variables.charsPerPage,
+            appState.variables.textPages
+        );
+    }
+
+    appState.variables.bookChapters = chapters;
+    renderChapterItems(appState, chapters);
 }

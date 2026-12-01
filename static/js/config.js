@@ -32,6 +32,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const downloadStatus = document.getElementById('download-status');
     const googleVoiceInput = document.getElementById('google-voice');
     const GEMINI_API_KEY_STORAGE_KEY = 'geminiApiKey';
+    const hfTokenInput = document.getElementById('hf-token');
+    const toggleHfTokenBtn = document.getElementById('toggle-hf-token');
+    const HF_TOKEN_STORAGE_KEY = 'hfToken';
 
     let prefs = handlePrefs();
 
@@ -40,6 +43,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // Save API key on input change
     googleVoiceInput.addEventListener('input', () => {
         localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, googleVoiceInput.value);
+    });
+
+    // Hugging Face token (used by Phonon for gated repositories)
+    hfTokenInput.value = localStorage.getItem(HF_TOKEN_STORAGE_KEY) ?? '';
+
+    hfTokenInput.addEventListener('input', () => {
+        const value = hfTokenInput.value.trim();
+    });
+
+    toggleHfTokenBtn.addEventListener('click', () => {
+        const isHidden = hfTokenInput.type === 'password';
+        hfTokenInput.type = isHidden ? 'text' : 'password';
+        toggleHfTokenBtn.textContent = isHidden ? 'Hide' : 'Show';
     });
 
     async function getPiperVoices() {

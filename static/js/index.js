@@ -547,6 +547,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderTextPage(appState, lastTextPage - 1);
                 renderTextPage(appState, lastTextPage);
             }
+            renderChapterList(appState);
         } else {
             resetPdfView(appState);
             const progress = loadReadingProgress(book.id);
@@ -2189,6 +2190,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const engine = appState.elements.engineSelect.value;
                 const voice = appState.elements.voiceSelect.value;
                 const apiKey = null;
+                const hfToken = engine === 'phonon' ? localStorage.getItem('hfToken') : null;
 
                 if (appState.variables.pdfDoc) {
                     const canvas = appState.variables.currentMostVisiblePage;
@@ -2205,7 +2207,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     appState.variables.bookDetectedLang,
                     engine, 
                     voice, 
-                    apiKey
+                    apiKey,
+                    hfToken
                 );
 
                 if (result.success) {

@@ -32,8 +32,8 @@ See `BUILD.md` for detailed instructions. If you know what you're doing: clone t
 | --- | --- | --- |
 | **Piper** | Supported | **Recommended:** Use the integrated model downloader.<br>**Manual:** Download a voice model from the [official repository](https://huggingface.co/rhasspy/piper-voices/tree/main) and place the files in `models/piper/` (e.g., `models/piper/en_US-lessac-medium.onnx` and `models/piper/en_US-lessac-medium.onnx.json`). |
 | **Kokoro** | Supported | Download a model from the [official repository](https://huggingface.co/hexgrad/Kokoro-82M/tree/main/voices) and place the file in `models/kokoro/` (e.g., `models/kokoro/af_heart.pt`). |
-| **Coqui** | Supported | Downloads automatically with Python. Place voice-cloning audio files in `models/coqui/` (e.g., `models/coqui/my-voice.wav`). |
-| **Kitten** | Supported | Downloads itself automatically; install it with `pip`. |
+| **Coqui** | Supported | Downloads automatically. Place voice-cloning audio files in `models/coqui/` (e.g., `models/coqui/my-voice.wav`). |
+| **Kitten** | Supported | Downloads automatically. |
 | **Google Cloud TTS** | Supported | Requires an authentication key. |
 | **Chatterbox** | Planned (WIP) | WIP, sometimes works. |
-| **Phonon** | Planned (WIP) | WIP, works with manual setup. |
+| **Phonon** | Supported | Requires HuggingFace account and token. |

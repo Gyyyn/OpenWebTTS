@@ -154,6 +154,9 @@ export async function updateVoices(appState) {
         if (engine === 'gemini') {
             apiKey = localStorage.getItem('geminiApiKey');
             endpoint += `&api_key=${apiKey}`;
+        } else if (engine === 'phonon') {
+            const hfToken = localStorage.getItem('hfToken');
+            if (hfToken) endpoint += `&hf_token=${encodeURIComponent(hfToken)}`;
         }
 
         const response = await fetch(endpoint);

@@ -387,6 +387,7 @@ class AudiobookWorker:
                             "lang": manifest.get("lang") or "en",
                             "text": chunk_text,
                             "api_key": manifest.get("api_key"),
+                            "hf_token": manifest.get("hf_token"),
                         }
                         self.synthesize_fn(req_payload, tmp_ck_path)
                         if os.path.exists(tmp_ck_path):

@@ -13,6 +13,10 @@ __pycache__/
 *.pyo
 *.pyd
 
+# Ignore app cache
+openwebtts_cache
+openwebtts_ocr_cache
+
 # Ignore user-uploaded models
 models/coqui/*
 models/piper/*

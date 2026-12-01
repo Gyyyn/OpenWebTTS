@@ -18,6 +18,11 @@ export async function generateSpeech(textChunk, lang='en', engine, voice) {
     try {
         const requestBody = { engine, lang, voice, text: textChunk };
 
+        if (engine === 'phonon') {
+            const hfToken = localStorage.getItem('hfToken');
+            if (hfToken) requestBody.hf_token = hfToken;
+        }
+
         console.debug('Generating request: ', requestBody);        
 
         if (apiKey) requestBody.api_key = apiKey;

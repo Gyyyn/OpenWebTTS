@@ -55,6 +55,10 @@ PIPER_DIR = os.path.join(MODELS_DIR, "piper")
 KOKORO_DIR = os.path.join(MODELS_DIR, "kokoro")
 DEVICE = 'cpu'
 
+# Hugging Face token for gated/private repositories, used by engines such as
+# Phonon. A token set from the Configuration page takes precedence over this.
+HF_TOKEN = os.environ.get("HF_TOKEN")
+
 # Secret key for session authentication
 SECRET_KEY = os.environ.get("OPENWEBTTS_SECRET_KEY")
 if not SECRET_KEY:
