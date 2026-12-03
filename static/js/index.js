@@ -498,8 +498,28 @@ document.addEventListener('DOMContentLoaded', () => {
         if (wordSpans.length === 0) return;
 
         let timings = [];
+        let timingsChecked = false;
         let lastActiveIdx = -1;
         const colorClass = appState.variables.localPrefs.highlightColor || '';
+
+        // Try fetching backend-generated word timestamps (e.g. Kokoro)
+        const srcUrl = audio.currentSrc || audio.src || '';
+        const timingsUrl = srcUrl.replace(/\.wav(\?.*)?$/i, '.json');
+        if (timingsUrl && timingsUrl !== srcUrl) {
+            fetch(timingsUrl)
+                .then((res) => (res.ok ? res.json() : null))
+                .then((data) => {
+                    if (Array.isArray(data) && data.length > 0) {
+                        timings = data;
+                    }
+                })
+                .catch(() => {})
+                .finally(() => {
+                    timingsChecked = true;
+                });
+        } else {
+            timingsChecked = true;
+        }
 
         const findWordIndex = (time) => {
             let lo = 0;
@@ -519,7 +539,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            if (timings.length === 0 && Number.isFinite(audio.duration) && audio.duration > 0) {
+            if (timings.length === 0 && timingsChecked && Number.isFinite(audio.duration) && audio.duration > 0) {
                 timings = estimateWordTimings(chunkText, audio.duration);
             }
 

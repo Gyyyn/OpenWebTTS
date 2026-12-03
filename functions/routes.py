@@ -274,9 +274,14 @@ def _generate_audio_file(request: SynthesizeRequest, output_path: str):
     )
 
     final_output_path = output_path
+    final_timings_path = os.path.splitext(final_output_path)[0] + ".json"
     temp_path = os.path.join(
         os.path.dirname(final_output_path),
         f".tmp_{os.path.basename(final_output_path)}",
+    )
+    temp_timings_path = os.path.join(
+        os.path.dirname(final_timings_path),
+        f".tmp_{os.path.basename(final_timings_path)}",
     )
     output_path = temp_path
 
@@ -304,7 +309,7 @@ def _generate_audio_file(request: SynthesizeRequest, output_path: str):
         # ---
         elif request.engine == "kokoro":
             kokoro_process_audio = lazy_import_kokoro()
-            kokoro_process_audio(request.voice, False, clean_text, output_path)
+            kokoro_process_audio(request.voice, False, clean_text, output_path, timings_output=temp_timings_path)
         # ---
         # Process audio with Google Cloud TTS
         # ---
@@ -360,6 +365,8 @@ def _generate_audio_file(request: SynthesizeRequest, output_path: str):
 
         if os.path.exists(temp_path):
             os.replace(temp_path, final_output_path)
+        if os.path.exists(temp_timings_path):
+            os.replace(temp_timings_path, final_timings_path)
     except Exception as e:
         print(f"Error generating audio for engine {request.engine}: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to generate audio. Reason: {str(e)}")
