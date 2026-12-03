@@ -190,6 +190,11 @@ document.addEventListener('DOMContentLoaded', () => {
             chunkSizeDisplay.textContent = prefs.chunkSize;
         }
 
+        const splitByParagraphToggle = document.getElementById('split-by-paragraph-toggle');
+        if (splitByParagraphToggle) {
+            splitByParagraphToggle.checked = prefs.splitByParagraph !== undefined ? Boolean(prefs.splitByParagraph) : true;
+        }
+
         prefs.accessibleFontEnabled = accessibleFontCheckbox.checked || false;
         prefs.accessibleFontUIEnabled = accessibleFontUICheckbox.checked || false;
 
@@ -239,6 +244,14 @@ document.addEventListener('DOMContentLoaded', () => {
         handlePrefs(prefs);
 
     });
+
+    const splitByParagraphToggle = document.getElementById('split-by-paragraph-toggle');
+    if (splitByParagraphToggle) {
+        splitByParagraphToggle.addEventListener('change', () => {
+            prefs.splitByParagraph = splitByParagraphToggle.checked;
+            handlePrefs(prefs);
+        });
+    }
 
     const apiKeyContainer = document.getElementById('explanation-container');
     apiKeyContainer.style.display = 'none';

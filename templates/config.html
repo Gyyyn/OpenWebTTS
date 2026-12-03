@@ -304,6 +304,17 @@
                             </div>
                             <input id="chunk-size-slider" name="chunk-size" type="range" step="5" min="50" max="1000" class="w-full h-2 bg-gray-200 dark:bg-gray-600 rounded-lg appearance-none cursor-pointer mt-2">
                         </div>
+                        <div class="mt-4 flex items-center justify-between gap-4">
+                            <div>
+                                <label for="split-by-paragraph-toggle" class="text-sm font-medium dark:text-gray-300">Split by paragraph</label>
+                                <p class="text-xs text-gray-500 dark:text-gray-400">Attempt to split text at paragraph, dialogue, and quote boundaries instead of a fixed character limit.</p>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                <input type="checkbox" id="split-by-paragraph-toggle" class="sr-only peer" checked>
+                                <div class="w-10 h-5 bg-gray-400 peer-checked:bg-indigo-600 rounded-full transition-colors"></div>
+                                <div class="absolute left-1 top-1 w-3 h-3 bg-white rounded-full peer-checked:translate-x-5 transition-transform"></div>
+                            </label>
+                        </div>
                     </div>
 
                     <!-- Cache Management -->

@@ -13,7 +13,7 @@ def phonon_process_audio(voice, lang, text, output, hf_token=None):
 
     #login(token=token)
 
-    tts = ptts.TTS("hf://gradium/phonon-40m-multilingual", lang=lang, quant="q8")
-    tts.save(output, text, voice=voice, token=token)
+    tts = ptts.TTS(lang=lang, quant="q8")
+    tts.save(output, text, voice=voice)
 
     normalize_audio(output)

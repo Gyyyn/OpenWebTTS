@@ -59,7 +59,41 @@ export function saveLocalBooks(appState) {
 }
 
 /**
- * Attempts to split a string into chunks, trying to keep phrases and HTML tags intact.
+ * Finds the next paragraph, dialogue, quote, or HTML block boundary after startIndex.
+ * Returns the index immediately after the boundary, or -1 if none is found before maxEnd.
+ *
+ * @param {string} text - The full text.
+ * @param {number} startIndex - The starting index of the current chunk.
+ * @param {number} maxEnd - The maximum end index to search up to.
+ * @returns {number} Boundary index or -1.
+ */
+function findParagraphBoundary(text, startIndex, maxEnd) {
+    const slice = text.slice(startIndex, maxEnd);
+
+    // 1. HTML block boundaries (</p>, </div>, </blockquote>, </li>, </h1-6>, <br>)
+    const htmlBlockRegex = /<\/(?:p|div|blockquote|li|h[1-6])>|<br\s*\/?>/gi;
+    // 2. Double newline (blank line)
+    const doubleNewlineRegex = /\r?\n\s*\r?\n/g;
+    // 3. Single newline that separates dialogue, quotes, or distinct paragraphs
+    //    (e.g., preceded by sentence/quote/colon ending, or followed by dialogue/quote marker)
+    const singleNewlineRegex = /(?:[.!?…”"»':]\s*)\r?\n|\r?\n(?=\s*[—"–\-«"“'•*])/g;
+
+    let earliest = -1;
+    for (const regex of [htmlBlockRegex, doubleNewlineRegex, singleNewlineRegex]) {
+        const match = regex.exec(slice);
+        if (match) {
+            const candidate = startIndex + match.index + match[0].length;
+            if (candidate > startIndex && (earliest === -1 || candidate < earliest)) {
+                earliest = candidate;
+            }
+        }
+    }
+
+    return earliest;
+}
+
+/**
+ * Attempts to split a string into chunks, trying to keep paragraphs, dialogue, quotes, phrases, and HTML tags intact.
  *
  * @param {string} text - The full text to chunk.
  * @param {int} chunkSize - The size of the chunks, in chars.
@@ -70,6 +104,7 @@ export function splitTextIntoChunks(text, chunkSize) {
     let prefs = JSON.parse(localStorage.getItem('prefs') || '{}');
     const parsedChunkSize = parseInt(prefs.chunkSize);
     chunkSize = (!isNaN(parsedChunkSize) && parsedChunkSize > 0) ? parsedChunkSize : 200;
+    const splitByParagraph = prefs.splitByParagraph !== undefined ? Boolean(prefs.splitByParagraph) : true;
 
     const chunks = [];
     let currentIndex = 0;
@@ -77,15 +112,30 @@ export function splitTextIntoChunks(text, chunkSize) {
     while (currentIndex < text.length) {
         // Find the next chunk boundary that doesn't split words or HTML tags
         let chunkEnd = Math.min(currentIndex + chunkSize, text.length);
+        let usedParagraphBoundary = false;
+
+        if (splitByParagraph && chunkEnd <= text.length) {
+            const paragraphBoundary = findParagraphBoundary(text, currentIndex, chunkEnd);
+            if (paragraphBoundary > currentIndex) {
+                chunkEnd = paragraphBoundary;
+                usedParagraphBoundary = true;
+            }
+        }
         
-        // If we're not at the end of text, look for a good break point
-        if (chunkEnd < text.length) {
+        // If we're not at the end of text and didn't already split on a paragraph, look for a good break point
+        if (!usedParagraphBoundary && chunkEnd < text.length) {
             // Look for word boundaries (space, punctuation followed by space)
             let wordBoundary = text.lastIndexOf(' ', chunkEnd);
             let sentenceBoundary = Math.max(
                 text.lastIndexOf('. ', chunkEnd),
                 text.lastIndexOf('! ', chunkEnd),
-                text.lastIndexOf('? ', chunkEnd)
+                text.lastIndexOf('? ', chunkEnd),
+                text.lastIndexOf('." ', chunkEnd),
+                text.lastIndexOf('!" ', chunkEnd),
+                text.lastIndexOf('?" ', chunkEnd),
+                text.lastIndexOf('.” ', chunkEnd),
+                text.lastIndexOf('!” ', chunkEnd),
+                text.lastIndexOf('?” ', chunkEnd)
             );
             
             // Look for HTML/XML tag boundaries

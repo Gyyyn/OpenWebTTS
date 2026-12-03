@@ -273,6 +273,13 @@ def _generate_audio_file(request: SynthesizeRequest, output_path: str):
         "utf-8", errors="replace"
     )
 
+    final_output_path = output_path
+    temp_path = os.path.join(
+        os.path.dirname(final_output_path),
+        f".tmp_{os.path.basename(final_output_path)}",
+    )
+    output_path = temp_path
+
     try:
         # ---
         # Process audio with Piper
@@ -350,9 +357,18 @@ def _generate_audio_file(request: SynthesizeRequest, output_path: str):
         # ---
         else:
             raise ValueError("Unsupported TTS engine.")
+
+        if os.path.exists(temp_path):
+            os.replace(temp_path, final_output_path)
     except Exception as e:
         print(f"Error generating audio for engine {request.engine}: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to generate audio. Reason: {str(e)}")
+    finally:
+        if os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
 
 # --- Standard routes ---
 

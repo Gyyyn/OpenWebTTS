@@ -1301,7 +1301,7 @@ export async function playFromChapter(appState, chapter) {
     }
 
     let startChunkIndex = 0;
-    const pageText = pageEl.textContent.trim();
+    const pageText = (pageEl.innerText || pageEl.textContent).trim();
     if (matchedHeading && pageText) {
         const headingText = matchedHeading.textContent.trim();
         const headingOffset = headingText ? pageText.indexOf(headingText) : -1;

@@ -921,7 +921,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!appState.variables.currentReadingPage)
         appState.variables.currentReadingPage = appState.variables.currentMostVisiblePage;
 
-        let text = appState.variables.currentReadingPage.textContent.trim();
+        let text = (appState.variables.currentReadingPage.innerText || appState.variables.currentReadingPage.textContent).trim();
 
         if (appState.variables.pdfDoc) {
             // Get text from PDF object.

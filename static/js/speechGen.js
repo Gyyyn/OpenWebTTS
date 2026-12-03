@@ -43,21 +43,34 @@ export async function generateSpeech(textChunk, lang='en', engine, voice) {
         const data = await response.json();
 
         if (data.status === 'generating') {
-            // Poll the audio URL until it's ready
-            return new Promise((resolve, reject) => {
+            // Poll the audio URL until it's ready and its size has stabilized
+            return new Promise((resolve) => {
+                let lastSize = null;
+                let polling = false;
                 const poll = setInterval(async () => {
+                    if (polling) return;
+                    polling = true;
                     try {
-                        const headResponse = await fetch(data.audio_url, { method: 'HEAD' });
-                        // We need exactly 200, otherwise we get 206 partial content and skip over text.
-                        if (headResponse.status == 200) {
-                            clearInterval(poll);
-                            resolve(data.audio_url);
+                        const headResponse = await fetch(data.audio_url, {
+                            method: 'HEAD',
+                            cache: 'no-store',
+                        });
+                        if (headResponse.status === 200) {
+                            const contentLength = parseInt(headResponse.headers.get('Content-Length') || '0', 10);
+                            if (contentLength > 0 && contentLength === lastSize) {
+                                clearInterval(poll);
+                                resolve(data.audio_url);
+                                return;
+                            }
+                            lastSize = contentLength > 0 ? contentLength : null;
                         }
                     } catch (error) {
                         // Network error, keep polling, but log it for debugging
                         console.warn('Polling for audio file, network error:', error);
+                    } finally {
+                        polling = false;
                     }
-                }, 2000); // Polling rate, could lead to infinite polling, but never seen it in practice
+                }, 2000);
             });
         } else {
             return data.audio_url;
