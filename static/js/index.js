@@ -424,29 +424,195 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     /**
-     * Finds the nearest block-level ancestor for a text node, so a whole
-     * paragraph is highlighted instead of an inline fragment.
-     * @param {Element|null} element The text node's parent element.
-     * @param {Element} boundary The reader page element.
-     * @returns {Element|null}
+     * Unwraps any inline highlight spans created by highlightTextRange and
+     * normalizes adjacent text nodes so the DOM remains clean.
      */
-    function getHighlightBlock(element, boundary) {
-        let current = element;
-        while (current && current !== boundary) {
-            const display = window.getComputedStyle(current).display;
-            if (display && display !== 'contents' && !display.startsWith('inline')) {
-                return current;
+    function clearInlineHighlights(root = document) {
+        root.querySelectorAll('span.chunk-word, span[data-highlighted="true"]').forEach((span) => {
+            const parent = span.parentNode;
+            if (!parent) return;
+            while (span.firstChild) {
+                parent.insertBefore(span.firstChild, span);
             }
-            current = current.parentElement;
+            parent.removeChild(span);
+            parent.normalize();
+        });
+    }
+
+    /**
+     * Estimates per-word [start, end] timestamps in seconds from total audio
+     * duration using character length plus punctuation pause weights.
+     * @param {string} text
+     * @param {number} totalDuration
+     * @returns {Array<{word: string, start: number, end: number}>}
+     */
+    function estimateWordTimings(text, totalDuration) {
+        if (!text || !Number.isFinite(totalDuration) || totalDuration <= 0) return [];
+
+        const tokens = text.match(/\S+/g);
+        if (!tokens || tokens.length === 0) return [];
+
+        const weights = tokens.map((token) => {
+            const alphaLen = token.replace(/[^\p{L}\p{N}]/gu, '').length;
+            let weight = Math.max(1, alphaLen || token.length);
+            if (/[.!?…]$/.test(token)) weight += 5.0;
+            else if (/[,;:]$/.test(token)) weight += 2.5;
+            else if (/[—–-]$/.test(token)) weight += 1.5;
+            return weight;
+        });
+
+        const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+        if (totalWeight <= 0) return [];
+
+        let cursor = 0;
+        return tokens.map((word, idx) => {
+            const sliceDuration = (weights[idx] / totalWeight) * totalDuration;
+            const start = cursor;
+            const end = idx === tokens.length - 1 ? totalDuration : cursor + sliceDuration;
+            cursor = end;
+            return { word, start, end };
+        });
+    }
+
+    let wordSyncRafId = null;
+
+    function stopWordSync() {
+        if (wordSyncRafId !== null) {
+            cancelAnimationFrame(wordSyncRafId);
+            wordSyncRafId = null;
         }
-        return null;
+        document.querySelectorAll('.highlight-word').forEach((el) => {
+            el.classList.remove('highlight-word', 'green', 'blue');
+        });
+    }
+
+    function startWordSync(chunkText) {
+        stopWordSync();
+        const audio = appState.elements.audioPlayer;
+        const page = appState.variables.currentReadingPage;
+        if (!audio || !page || !chunkText) return;
+
+        const wordSpans = appState.variables.pdfDoc
+            ? Array.from(document.querySelectorAll('#highlight-layer .pdf-chunk-word'))
+            : Array.from(page.querySelectorAll('.chunk-word'));
+        if (wordSpans.length === 0) return;
+
+        let timings = [];
+        let lastActiveIdx = -1;
+        const colorClass = appState.variables.localPrefs.highlightColor || '';
+
+        const findWordIndex = (time) => {
+            let lo = 0;
+            let hi = timings.length - 1;
+            while (lo <= hi) {
+                const mid = (lo + hi) >> 1;
+                if (time < timings[mid].start) hi = mid - 1;
+                else if (time >= timings[mid].end) lo = mid + 1;
+                else return mid;
+            }
+            return Math.min(timings.length - 1, Math.max(0, lo));
+        };
+
+        const tick = () => {
+            if (audio.paused || audio.ended) {
+                wordSyncRafId = null;
+                return;
+            }
+
+            if (timings.length === 0 && Number.isFinite(audio.duration) && audio.duration > 0) {
+                timings = estimateWordTimings(chunkText, audio.duration);
+            }
+
+            if (timings.length > 0) {
+                const idx = findWordIndex(audio.currentTime);
+                if (idx !== lastActiveIdx && idx >= 0 && idx < wordSpans.length) {
+                    if (lastActiveIdx >= 0 && lastActiveIdx < wordSpans.length) {
+                        wordSpans[lastActiveIdx].classList.remove('highlight-word', 'green', 'blue');
+                    }
+                    wordSpans[idx].classList.add('highlight-word');
+                    if (colorClass) wordSpans[idx].classList.add(colorClass);
+                    lastActiveIdx = idx;
+                }
+            }
+
+            wordSyncRafId = requestAnimationFrame(tick);
+        };
+
+        wordSyncRafId = requestAnimationFrame(tick);
+    }
+
+    /**
+     * Highlights an exact [startOffset, endOffset) character range inside
+     * `readingPage` by wrapping overlapping text-node slices in `<span class="highlight">`
+     * and tokenizing words into `.chunk-word` spans for live word-by-word sync.
+     */
+    function highlightTextRange(readingPage, startOffset, endOffset, chunkId = null) {
+        if (!readingPage || startOffset >= endOffset) return;
+
+        const colorClass = appState.variables.localPrefs.highlightColor || '';
+        const walker = document.createTreeWalker(readingPage, NodeFilter.SHOW_TEXT);
+        const matches = [];
+        let offset = 0;
+        let textNode;
+
+        while ((textNode = walker.nextNode())) {
+            const len = textNode.nodeValue ? textNode.nodeValue.length : 0;
+            const nodeStart = offset;
+            const nodeEnd = nodeStart + len;
+            offset = nodeEnd;
+
+            if (len === 0 || nodeEnd <= startOffset || nodeStart >= endOffset) continue;
+
+            matches.push({
+                node: textNode,
+                localStart: Math.max(0, startOffset - nodeStart),
+                localEnd: Math.min(len, endOffset - nodeStart)
+            });
+        }
+
+        let wordIdx = 0;
+        for (const { node, localStart, localEnd } of matches) {
+            const range = document.createRange();
+            range.setStart(node, localStart);
+            range.setEnd(node, localEnd);
+
+            const span = document.createElement('span');
+            span.className = colorClass ? `highlight ${colorClass}` : 'highlight';
+            span.dataset.highlighted = 'true';
+            if (chunkId !== null && chunkId !== undefined) {
+                span.dataset.chunkId = chunkId;
+            }
+            range.surroundContents(span);
+
+            // Tokenize the text inside this highlight span into .chunk-word spans
+            const text = span.textContent || '';
+            const parts = text.split(/(\s+)/);
+            if (parts.length > 0) {
+                span.textContent = '';
+                for (const part of parts) {
+                    if (!part) continue;
+                    if (/\S/.test(part)) {
+                        const wordSpan = document.createElement('span');
+                        wordSpan.className = 'chunk-word';
+                        wordSpan.dataset.wordIdx = String(wordIdx++);
+                        wordSpan.textContent = part;
+                        span.appendChild(wordSpan);
+                    } else {
+                        span.appendChild(document.createTextNode(part));
+                    }
+                }
+            }
+        }
     }
 
     // This function highlights only plain-text.
     function highlightChunk(chunkObject) {
         const page = appState.variables.currentReadingPage;
-        const fullText = page.textContent;
-        const chunkText = chunkObject.text;
+        if (!page || !chunkObject?.text) return;
+
+        clearInlineHighlights(page);
+
+        const fullText = page.textContent || '';
         const chunkRange = findChunkRange(chunkObject, fullText);
 
         if (!chunkRange) {
@@ -455,39 +621,13 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        const startIndex = chunkRange.start;
-
-        let highlightClass = "highlight";
-
-        if (appState.variables.localPrefs.highlightColor)
-        highlightClass += ` ${appState.variables.localPrefs.highlightColor}`;
-
-        // Create the HTML for the highlighted chunk (with spans for each word)
-        const words = chunkText.split(/(\s+)/); // Keep spaces
-        let highlightedHtml = '';
-        words.forEach(word => {
-            if (word.trim() !== '') {
-                // Use the same data-chunk-id for easy removal later
-                highlightedHtml += `<span class="${highlightClass}" data-chunk-id="${chunkObject.id}">${word}</span>`;
-            } else {
-                highlightedHtml += word;
-            }
-        });
-
-        // Replace the plain text of the chunk with our new highlighted HTML
-        page.innerHTML = fullText.substring(0, startIndex) +
-                            highlightedHtml +
-                            fullText.substring(startIndex + chunkText.length);
+        highlightTextRange(page, chunkRange.start, chunkRange.end, chunkObject.id);
     }
 
     function unhighlightChunk(chunkObject) {
-        // Find all the spans for the chunk we just played
-        const spans = appState.variables.currentReadingPage.querySelectorAll(`span[data-chunk-id="${chunkObject.id}"]`);
-        if (spans.length === 0) return;
-
-        // We can simply replace the entire innerHTML with the plain text again.
-        // This is efficient because the highlight/unhighlight is the only change.
-        appState.variables.currentReadingPage.textContent = appState.variables.allTextChunks.map(chunk => chunk.text).join(' ');
+        const page = appState.variables.currentReadingPage;
+        if (!page) return;
+        clearInlineHighlights(page);
     }
 
     let renderBookContent = async (book) => {
@@ -790,6 +930,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Try playing the URL
         try {
             await appState.elements.audioPlayer.play();
+            startWordSync(currentAudio.text?.text || '');
         } catch (error) {
             console.warn(`Audio playback failed for chunk ${appState.variables.currentChunkIndex} (${currentAudio.url}), retrying in 2 seconds. Error:`, error);
             // This error often occurs if the user hasn\'t interacted with the document yet,
@@ -821,6 +962,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         appState.elements.audioPlayer.onended = async () => {
+            stopWordSync();
             clearHighlights(appState);
             appState.elements.currentChunk.classList.add('hidden');
             appState.variables.currentChunkIndex++;
@@ -836,6 +978,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function stopAudioQueue() {
+        stopWordSync();
         appState.variables.currentReadingPage = null;
         appState.variables.currentChunkIndex = 0;
         appState.elements.currentChunk.classList.add('hidden');
@@ -1023,36 +1166,39 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        // Now find the PDF items
+        // Now find the PDF items and their exact character overlap
         let currentTextPos = 0;
         let itemsToHighlight = [];
-        let totalMatchedLength = 0;
+        const matchEnd = bestMatchStart + textToFind.length;
 
-        for (let i = 0; i < currentPage.items.length && totalMatchedLength < textToFind.length; i++) {
+        for (let i = 0; i < currentPage.items.length; i++) {
             const item = currentPage.items[i];
-            const itemEndPos = currentTextPos + item.str.length;
+            const itemLen = item.str.length;
+            const itemEndPos = currentTextPos + itemLen;
 
             // Check if this item overlaps with our match region
-            if (itemEndPos > bestMatchStart && currentTextPos < bestMatchStart + textToFind.length) {
-                itemsToHighlight.push(item);
-                totalMatchedLength += item.str.length;
+            if (itemLen > 0 && itemEndPos > bestMatchStart && currentTextPos < matchEnd) {
+                const overlapStart = Math.max(0, bestMatchStart - currentTextPos);
+                const overlapEnd = Math.min(itemLen, matchEnd - currentTextPos);
+                itemsToHighlight.push({ item, overlapStart, overlapEnd });
             }
 
             currentTextPos = itemEndPos;
+            if (currentTextPos >= matchEnd) break;
         }
         
 
         // Now actually highlight the items
-        for (const item of itemsToHighlight) {
-            const page = await appState.variables.pdfDoc.getPage(currentReadingPageNum);
-            const viewport = page.getViewport({ scale: appState.variables.currentScale });            
+        const page = await appState.variables.pdfDoc.getPage(currentReadingPageNum);
+        const viewport = page.getViewport({ scale: appState.variables.currentScale });
 
-            createAndAppendHighlight(item, viewport, currentReadingPageNum, highlightLayer);
+        for (const entry of itemsToHighlight) {
+            createAndAppendHighlight(entry.item, viewport, currentReadingPageNum, highlightLayer, entry.overlapStart, entry.overlapEnd);
         }
     }
     
     // Helper function to create and append highlight (extracted for cleaner code)
-    function createAndAppendHighlight(item, viewport, pageIndex, highlightLayer) {
+    function createAndAppendHighlight(item, viewport, pageIndex, highlightLayer, overlapStart = 0, overlapEnd = item.str.length) {
         const tx = pdfjsLib.Util.transform(viewport.transform, item.transform);
         const highlight = document.createElement('div');
         highlight.className = 'highlight pdf-highlight';
@@ -1071,25 +1217,40 @@ document.addEventListener('DOMContentLoaded', () => {
         highlight.className += ` ${appState.variables.localPrefs.highlightColor}`;
         
         const leftOffset = (appState.variables.isTwoPageView && pageIndex === 1) ? appState.elements.pdfViewer.children[0].width : 0;
+        const totalChars = Math.max(1, item.str.length);
+        const startRatio = overlapStart / totalChars;
+        const widthRatio = Math.max(0, overlapEnd - overlapStart) / totalChars;
+        const scaledWidth = item.width * appState.variables.currentScale;
+        const scaledHeight = item.height * appState.variables.currentScale;
         
-        highlight.style.left = `${tx[4] + leftOffset}px`;
-        highlight.style.top = `${tx[5] - 10 + layerOffset}px`;
-        highlight.style.width = `${item.width * appState.variables.currentScale}px`;
-        highlight.style.height = `${item.height * appState.variables.currentScale}px`;
+        highlight.style.left = `${tx[4] + leftOffset + (scaledWidth * startRatio)}px`;
+        highlight.style.top = `${tx[5] - scaledHeight + layerOffset}px`;
+        highlight.style.width = `${scaledWidth * widthRatio}px`;
+        highlight.style.height = `${scaledHeight}px`;
         
         highlightLayer.appendChild(highlight);
+
+        // Create per-word overlay boxes for live word-by-word sync in PDFs
+        const matchedSlice = item.str.slice(overlapStart, overlapEnd);
+        const wordRegex = /\S+/g;
+        let match;
+        while ((match = wordRegex.exec(matchedSlice)) !== null) {
+            const wordStartInItem = overlapStart + match.index;
+            const wordLen = match[0].length;
+            const wordEl = document.createElement('div');
+            wordEl.className = 'pdf-chunk-word';
+            wordEl.style.position = 'absolute';
+            wordEl.style.left = `${tx[4] + leftOffset + (scaledWidth * (wordStartInItem / totalChars))}px`;
+            wordEl.style.top = `${tx[5] - scaledHeight + layerOffset}px`;
+            wordEl.style.width = `${scaledWidth * (wordLen / totalChars)}px`;
+            wordEl.style.height = `${scaledHeight}px`;
+            highlightLayer.appendChild(wordEl);
+        }
     }
 
     function highlightHTML(chunkObject) {
         // First clear previous highlights.
-        document.querySelectorAll('[data-highlighted]').forEach((item) => {
-            item.classList.remove('highlight');
-            if (item.dataset.highlightClass) {
-                item.classList.remove(item.dataset.highlightClass);
-                item.removeAttribute('data-highlight-class');
-            }
-            item.removeAttribute('data-highlighted');
-        });
+        clearInlineHighlights(document);
 
         const readingPage = appState.variables.currentReadingPage;
         const chunkText = chunkObject?.text || '';
@@ -1102,37 +1263,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        // Walk every text node, tracking its character range inside the page
-        // text, and highlight the block containing any text the chunk covers.
-        // This keeps short paragraphs and chunks spanning multiple paragraphs
-        // from being missed.
-        const blocksToHighlight = new Set();
-        const walker = document.createTreeWalker(readingPage, NodeFilter.SHOW_TEXT);
-        let offset = 0;
-        let textNode;
-
-        while ((textNode = walker.nextNode())) {
-            const value = textNode.nodeValue || '';
-            const start = offset;
-            const end = start + value.length;
-            offset = end;
-
-            if (value.length === 0 || end <= chunkRange.start || start >= chunkRange.end) continue;
-
-            const block = getHighlightBlock(textNode.parentElement, readingPage);
-            if (block) blocksToHighlight.add(block);
-        }
-
-        blocksToHighlight.forEach((block) => {
-            if (!block.classList) return;
-            block.classList.add('highlight');
-            // Mark it for removal later.
-            block.dataset.highlighted = true;
-            if (appState.variables.localPrefs.highlightColor) {
-                block.dataset.highlightClass = appState.variables.localPrefs.highlightColor;
-                block.classList.add(appState.variables.localPrefs.highlightColor);
-            }
-        });
+        highlightTextRange(readingPage, chunkRange.start, chunkRange.end, chunkObject.id);
     }
 
     async function showLibrary() {
