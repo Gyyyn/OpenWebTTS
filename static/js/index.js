@@ -992,7 +992,11 @@ document.addEventListener('DOMContentLoaded', () => {
             else {
                 clearHighlights(appState);
                 // Next Page Logic
-                if ((appState.variables.currentChunkIndex >= appState.variables.allTextChunks.length)) await handlePageChange(1);
+                if ((appState.variables.currentChunkIndex >= appState.variables.allTextChunks.length)) {
+                    await handlePageChange(1);
+                } else {
+                    playAudioQueue(); // Enters BUFFERING state until the chunk arrives
+                }
             }
         };
     }
@@ -1141,9 +1145,11 @@ document.addEventListener('DOMContentLoaded', () => {
         generateSpeech(cleanedChunk, appState.variables.bookDetectedLang, appState.elements.engineSelect.value, appState.elements.voiceSelect.value).then(audioUrl => {
             if (audioUrl) {
                 appState.variables.audioQueue[chunkIndex] = { url: audioUrl, text: chunk };
-                // If playback isn't running and this is the chunk we're waiting for, start playing.
-                if (!appState.variables.isPlaying && chunkIndex === appState.variables.currentChunkIndex)
-                playAudioQueue();
+                // If playback isn't actively running and this is the chunk we're waiting for, start playing.
+                const player = appState.elements.audioPlayer;
+                if ((player.paused || player.ended) && chunkIndex === appState.variables.currentChunkIndex) {
+                    playAudioQueue();
+                }
             } else console.debug(`Failed to get audio for chunk index: ${chunkIndex}`);
         });
     }
