@@ -793,16 +793,20 @@ document.addEventListener('DOMContentLoaded', () => {
     function createNewBook() {
 
         const randomTitles = [
-            "An Expert's Guide to Knowing Absolutely Everything About Things I Just Googled",
             "The Life-Changing Magic of Leaving It for Tomorrow",
             "How to Win Friends and Alienate People with Your Unsolicited Advice",
             "I'm Listening: A Memoir About Waiting for My Turn to Speak",
-            "Meditations on the Serenity of an Uncharged Phone Battery",
             "Achieving Peak Productivity Between the Hours of 2 and 4 AM",
             "The Subtle Art of Being Loudly Correct in Group Chats",
             "Why Your Opinion Matters (A Collection of Short Fictional Stories)",
             "Journey to the Center of My Own Comfort Zone",
-            "Conquering Your Goals, As Soon As You Figure Out What They Are"
+            "Conquering Your Goals, As Soon As You Figure Out What They Are",
+            "The Great Gatsby's Guide to Replying 'Haha Crazy' to a Paragraph",
+            "Thinking, Fast and Wrong",
+            "Gone with the Cache",
+            "Charlotte’s Web Browser",
+            "Ender's Man",
+            "Quiet: The Power You Should Use Right Now"
         ];
 
         const bookId = `book-${Date.now()}`;
@@ -1310,9 +1314,54 @@ document.addEventListener('DOMContentLoaded', () => {
     appState.elements.libraryBtn.addEventListener('click', showLibrary);
 
     appState.elements.playbackSpeed.addEventListener('input', () => {
-        appState.elements.audioPlayer.playbackRate = appState.elements.playbackSpeed.value;
-        appState.elements.playbackSpeedDisplay.textContent = appState.elements.playbackSpeed.value.toString() + "x";
+        const speedVal = parseFloat(appState.elements.playbackSpeed.value);
+        const maxSpeed = parseFloat(appState.elements.playbackSpeed.max);
+        appState.elements.audioPlayer.playbackRate = speedVal;
+        if (speedVal >= maxSpeed) {
+            appState.elements.playbackSpeedDisplay.innerHTML = '<img src="./static/image/chipmunk.svg" alt="Chipmunk" class="inline-block w-5 h-5 me-1 align-text-bottom">Chipmunk';
+        } else {
+            appState.elements.playbackSpeedDisplay.textContent = appState.elements.playbackSpeed.value.toString() + "x";
+        }
     });
+
+    // Easter Eggs: Console Art, Late Night Title, & Speaking Soundwaves Icon
+    console.log(
+        '%c' +
+        '  ___                  __        __   _   _____ _____ ____  \n' +
+        ' / _ \\ _ __   ___ _ __ \\ \\      / /__| |_|_   _|_   _/ ___| \n' +
+        '| | | | \'_ \\ / _ \\ \'_ \\ \\ \\ /\\ / / _ \\ \'_ \\| |   | | \\___ \\ \n' +
+        '| |_| | |_) |  __/ | | | \\ V  V /  __/ |_) | |   | |  ___) |\n' +
+        ' \\___/| .__/ \\___|_| |_|  \\_/\\_/ \\___|_.__/|_|   |_| |____/ \n' +
+        '      |_|                                                   ',
+        'color: #3b82f6; font-weight: bold; font-family: monospace;'
+    );
+
+    const currentHour = new Date().getHours();
+    if (currentHour >= 2 && currentHour < 4) {
+        const mainTitleEl = document.getElementById('app-main-title');
+        if (mainTitleEl) mainTitleEl.textContent = 'LateNightTTS';
+        document.title = 'LateNightTTS';
+    }
+
+    const appMainIcon = document.getElementById('app-main-icon');
+    if (appMainIcon && appState.elements.audioPlayer) {
+        const defaultIconSrc = './static/image/icon.svg';
+        const soundwavesIconSrc = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">' +
+            '<rect x="4" y="12" width="3" height="8" rx="1.5" fill="currentColor"/>' +
+            '<rect x="10" y="7" width="3" height="18" rx="1.5" fill="currentColor"/>' +
+            '<rect x="16" y="4" width="3" height="24" rx="1.5" fill="currentColor"/>' +
+            '<rect x="22" y="9" width="3" height="14" rx="1.5" fill="currentColor"/>' +
+            '<rect x="28" y="13" width="3" height="6" rx="1.5" fill="currentColor"/>' +
+            '</svg>'
+        );
+        appState.elements.audioPlayer.addEventListener('play', () => {
+            appMainIcon.src = soundwavesIconSrc;
+        });
+        const restoreIcon = () => { appMainIcon.src = defaultIconSrc; };
+        appState.elements.audioPlayer.addEventListener('pause', restoreIcon);
+        appState.elements.audioPlayer.addEventListener('ended', restoreIcon);
+    }
 
     appState.elements.stopBtn.addEventListener('click', stopAudioQueue);
 

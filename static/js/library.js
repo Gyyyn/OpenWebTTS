@@ -237,7 +237,14 @@ export function createUserFiles(files) {
 
     container.appendChild(
         createFileGrid(fileItems, {
-            emptyMessage: 'No files uploaded yet.'
+            emptyMessage: [
+                '404: Bookshelves are suspiciously empty.',
+                'The Library of Alexandria (currently out of stock).',
+                'So empty... even the crickets are quiet.',
+                'Feed me a PDF, human.',
+                'Nothing here yet—time to judge a book by its coverless void.'
+            ][Math.floor(Math.random() * 5)],
+            gridClass: 'grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4 mb-5'
         })
     );
 

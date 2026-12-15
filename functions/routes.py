@@ -921,7 +921,15 @@ async def get_me_route(request: Request):
     user = get_current_user(request)
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-    return {"username": user}
+    big_ears = False
+    try:
+        user_file = user_manager._get_user_file(user)
+        if os.path.exists(user_file):
+            file_age_seconds = time.time() - min(os.path.getctime(user_file), os.path.getmtime(user_file))
+            big_ears = file_age_seconds > (360 * 86400)
+    except Exception:
+        big_ears = False
+    return {"username": user, "big_ears": big_ears}
 
 # -----------------------------
 # --- Users Book Management ---

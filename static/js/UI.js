@@ -94,6 +94,16 @@ export function updateCurrentUserUI(appState) {
 
     appState.elements.currentUserDisplay.textContent = appState.variables.currentUser;
     appState.elements.logoutBtn.classList.remove('hidden');
+
+    fetch('/api/users/me')
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+            if (data && data.big_ears && appState.variables.currentUser === data.username) {
+                appState.elements.currentUserDisplay.innerHTML =
+                    `${data.username} <span title="Long-time user (360+ days)" class="inline-flex items-center gap-1 ms-1.5 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200"><img src="./static/image/ear.svg" alt="Big Ears" class="w-3 h-3 dark:invert">Big Ears</span>`;
+            }
+        })
+        .catch(() => {});
 }
 
 /**

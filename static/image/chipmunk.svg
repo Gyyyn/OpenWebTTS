@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" aria-hidden="true">
+  <!-- Tail -->
+  <path d="M46 44 C56 38, 60 24, 52 18 C46 14, 42 22, 44 30 C45 34, 44 40, 40 44 Z" fill="#A0522D" stroke="#5C2E14" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Body -->
+  <ellipse cx="32" cy="40" rx="14" ry="13" fill="#C67D3B" stroke="#5C2E14" stroke-width="2"/>
+  <!-- Back Stripes -->
+  <path d="M24 30 Q30 34 36 30" fill="none" stroke="#4A2511" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M22 35 Q30 39 38 35" fill="none" stroke="#FFF8DC" stroke-width="2" stroke-linecap="round"/>
+  <!-- Head -->
+  <circle cx="28" cy="24" r="11" fill="#D28B49" stroke="#5C2E14" stroke-width="2"/>
+  <!-- Ears -->
+  <ellipse cx="21" cy="14" rx="3.5" ry="5" transform="rotate(-15 21 14)" fill="#C67D3B" stroke="#5C2E14" stroke-width="2"/>
+  <ellipse cx="34" cy="14" rx="3.5" ry="5" transform="rotate(15 34 14)" fill="#C67D3B" stroke="#5C2E14" stroke-width="2"/>
+  <!-- Chubby Cheeks -->
+  <circle cx="21" cy="27" r="4" fill="#F5DEB3"/>
+  <circle cx="35" cy="27" r="4" fill="#F5DEB3"/>
+  <!-- Eyes -->
+  <circle cx="24" cy="22" r="2" fill="#2B1B17"/>
+  <circle cx="32" cy="22" r="2" fill="#2B1B17"/>
+  <circle cx="24.6" cy="21.4" r="0.7" fill="#FFFFFF"/>
+  <circle cx="32.6" cy="21.4" r="0.7" fill="#FFFFFF"/>
+  <!-- Nose -->
+  <ellipse cx="28" cy="25.5" rx="2.2" ry="1.5" fill="#4A2511"/>
+  <!-- Smile & Buck Teeth -->
+  <path d="M25.5 28 Q28 30.5 30.5 28" fill="none" stroke="#4A2511" stroke-width="1.5" stroke-linecap="round"/>
+  <rect x="26.8" y="28.5" width="2.4" height="2.2" rx="0.5" fill="#FFFFFF" stroke="#4A2511" stroke-width="0.8"/>
+</svg>

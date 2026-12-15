@@ -25,8 +25,8 @@
                 <div class="flex items-center justify-between mb-4">
                     <div class="hide-on-collapse flex items-center">
                         <div class="relative flex flex-row items-center">
-                            <img src="./static/image/icon.svg" alt="OpenWebTTS Icon" class="dark:invert max-h-[32px] max-w-[32px] me-2">
-                            <span class="font-bold text-lg dark:text-gray-200">OpenWebTTS</span>
+                            <img id="app-main-icon" src="./static/image/icon.svg" alt="OpenWebTTS Icon" class="dark:invert max-h-[32px] max-w-[32px] me-2">
+                            <span id="app-main-title" class="font-bold text-lg dark:text-gray-200">OpenWebTTS</span>
                         </div>
                     </div>
                     <button aria-label="Collapse Sidebar" id="collapse-sidebar-btn" class="cursor-[w-resize] rotate-180 hover:bg-gray-200 dark:hover:bg-gray-700 dark:text-gray-200 text-left rounded-lg px-2 py-1">
@@ -251,11 +251,14 @@
                                                 <option value="gemini">Google Cloud</option>
                                             </select>
                                         </div>
-                                        <div>
-                                            <label for="voice" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Voice/Speaker</label>
-                                            <select id="voice" name="voice" class="w-full pl-2 pr-8 py-2 text-sm border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 rounded-lg">
-                                                <option value="">-- Select engine --</option>
-                                            </select>
+                                        <div class="d-flex flex-row">
+                                            <div>
+                                                <label for="voice" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Voice/Speaker</label>
+                                                <select id="voice" name="voice" class="w-full pl-2 pr-8 py-2 text-sm border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 rounded-lg">
+                                                    <option value="">-- Select engine --</option>
+                                                </select>
+                                            </div>
+                                            <button id="favorite-voice"><i class="fas fa-star"></i></button>
                                         </div>
                                     </div>
             
