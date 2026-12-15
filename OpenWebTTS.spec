@@ -48,6 +48,7 @@ hiddenimports = [
     'functions.chatterbox',
     'functions.phonon',
     'functions.gemini',
+    'functions.openrouter',
 ]
 
 # Packages with dynamic imports, native libraries, or bundled data assets

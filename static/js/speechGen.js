@@ -18,7 +18,11 @@ export async function generateSpeech(textChunk, lang='en', engine, voice) {
     try {
         const requestBody = { engine, lang, voice, text: textChunk };
 
-        if (engine === 'phonon') {
+        if (engine === 'openrouter') {
+            apiKey = localStorage.getItem('openrouterApiKey');
+            const model = localStorage.getItem('openrouterModel');
+            if (model) requestBody.model = model;
+        } else if (engine === 'phonon') {
             const hfToken = localStorage.getItem('hfToken');
             if (hfToken) requestBody.hf_token = hfToken;
         }

@@ -164,6 +164,11 @@ export async function updateVoices(appState) {
         if (engine === 'gemini') {
             apiKey = localStorage.getItem('geminiApiKey');
             endpoint += `&api_key=${apiKey}`;
+        } else if (engine === 'openrouter') {
+            apiKey = localStorage.getItem('openrouterApiKey');
+            const model = localStorage.getItem('openrouterModel');
+            if (apiKey) endpoint += `&api_key=${encodeURIComponent(apiKey)}`;
+            if (model) endpoint += `&model=${encodeURIComponent(model)}`;
         } else if (engine === 'phonon') {
             const hfToken = localStorage.getItem('hfToken');
             if (hfToken) endpoint += `&hf_token=${encodeURIComponent(hfToken)}`;

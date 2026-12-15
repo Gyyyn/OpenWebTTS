@@ -2395,7 +2395,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const engine = appState.elements.engineSelect.value;
                 const voice = appState.elements.voiceSelect.value;
-                const apiKey = null;
+                const apiKey = engine === 'openrouter' ? localStorage.getItem('openrouterApiKey') : null;
+                const openrouterModel = engine === 'openrouter' ? localStorage.getItem('openrouterModel') : null;
                 const hfToken = engine === 'phonon' ? localStorage.getItem('hfToken') : null;
 
                 if (appState.variables.pdfDoc) {
@@ -2414,7 +2415,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     engine, 
                     voice, 
                     apiKey,
-                    hfToken
+                    hfToken,
+                    openrouterModel
                 );
 
                 if (result.success) {

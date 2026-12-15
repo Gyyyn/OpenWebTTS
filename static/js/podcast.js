@@ -1,4 +1,4 @@
-export async function generatePodcast(username, title, text, lang, engine, voice, api_key = null, hf_token = null) {
+export async function generatePodcast(username, title, text, lang, engine, voice, api_key = null, hf_token = null, model = null) {
     try {
         const response = await fetch(`/api/users/${username}/podcast`, {
             method: 'POST',
@@ -12,7 +12,8 @@ export async function generatePodcast(username, title, text, lang, engine, voice
                 lang,
                 voice,
                 api_key,
-                hf_token
+                hf_token,
+                model
             }),
         });
 

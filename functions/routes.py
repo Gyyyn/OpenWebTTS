@@ -50,6 +50,14 @@ def lazy_import_gemini():
     from functions.gemini import gemini_process_audio, gemini_list_voices
     return gemini_process_audio, gemini_list_voices
 
+def lazy_import_openrouter():
+    from functions.openrouter import (
+        openrouter_process_audio,
+        openrouter_list_voices,
+        openrouter_list_models,
+    )
+    return openrouter_process_audio, openrouter_list_voices, openrouter_list_models
+
 def lazy_import_coqui():
     from functions.coqui import coqui_process_audio, save_voice_sample
     return coqui_process_audio, save_voice_sample
@@ -83,6 +91,8 @@ class SynthesizeRequest(BaseModel):
     text: str
     api_key: Optional[str] = None
     hf_token: Optional[str] = None
+    model: Optional[str] = None
+    model: Optional[str] = None
 
 class Voice(BaseModel):
     id: str
@@ -262,6 +272,11 @@ def get_gemini_voices(api_key: str) -> List[Voice]:
 
     return output
 
+def get_openrouter_voices(api_key: Optional[str] = None, model: Optional[str] = None) -> List[Voice]:
+    _, openrouter_list_voices, _ = lazy_import_openrouter()
+    voices = openrouter_list_voices(api_key=api_key, model=model)
+    return [Voice(id=v["id"], name=v["name"]) for v in voices]
+
 # -------------------------
 # --- Speech Generation ---
 # -------------------------
@@ -343,6 +358,28 @@ def _generate_audio_file(request: SynthesizeRequest, output_path: str):
                 print("1. Set your API Key / credentials path in the config screen.")
                 print("OR")
                 print("2. Set the GOOGLE_APPLICATION_CREDENTIALS environment variable.")
+                print("-" * 80)
+        # ---
+        # Process audio with OpenRouter TTS
+        # ---
+        elif request.engine == "openrouter":
+            env_key = os.environ.get("OPENROUTER_API_KEY")
+            openrouter_process_audio, _, _ = lazy_import_openrouter()
+            resolved_key = request.api_key or env_key
+
+            if resolved_key:
+                openrouter_process_audio(
+                    text=clean_text,
+                    voice=request.voice,
+                    lang=request.lang,
+                    output_filename=output_path,
+                    api_key=resolved_key,
+                    model=request.model,
+                )
+            else:
+                print("-" * 80)
+                print("WARNING: Could not find OpenRouter API key.")
+                print("Please set your OpenRouter API key in the config screen or set OPENROUTER_API_KEY.")
                 print("-" * 80)
         # ---
         # Process audio with Kitten
@@ -470,8 +507,14 @@ async def voice_cloning(file: UploadFile = File(...)):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to save voice sample. Reason: {str(e)}")
 
+@router.get("/api/openrouter_models", response_model=List[Voice])
+async def list_openrouter_models(api_key: Optional[str] = None):
+    _, _, openrouter_list_models = lazy_import_openrouter()
+    models = openrouter_list_models(api_key=api_key)
+    return [Voice(id=m["id"], name=m["name"]) for m in models]
+
 @router.get("/api/voices", response_model=List[Voice])
-async def list_voices(engine: str, api_key: Optional[str] = None, hf_token: Optional[str] = None):
+async def list_voices(engine: str, api_key: Optional[str] = None, hf_token: Optional[str] = None, model: Optional[str] = None):
     
     if engine == "coqui":
         return get_coqui_voices()
@@ -487,6 +530,8 @@ async def list_voices(engine: str, api_key: Optional[str] = None, hf_token: Opti
         return get_phonon_voices(hf_token=hf_token)
     elif engine == "gemini":
         return get_gemini_voices(api_key=api_key)
+    elif engine == "openrouter":
+        return get_openrouter_voices(api_key=api_key, model=model)
     else:
         return []
 
@@ -494,7 +539,7 @@ async def list_voices(engine: str, api_key: Optional[str] = None, hf_token: Opti
 async def synthesize_speech(request: SynthesizeRequest, background_tasks: BackgroundTasks):
     if not request.text.strip():
         raise HTTPException(status_code=400, detail="Text cannot be empty.")
-    hash_input = f"{request.text}-{request.voice}-{request.engine}"
+    hash_input = f"{request.text}-{request.voice}-{request.engine}-{request.model or ''}"
     unique_hash = hashlib.sha256(hash_input.encode('utf-8')).hexdigest()
     output_filename = f"{unique_hash}.wav"
     output_path = os.path.join(AUDIO_CACHE_DIR, output_filename)
@@ -774,6 +819,7 @@ def _synthesize_audiobook_chunk(payload: dict, output_path: str) -> None:
         text=payload["text"],
         api_key=payload.get("api_key"),
         hf_token=payload.get("hf_token"),
+        model=payload.get("model"),
     )
     _generate_audio_file(req, output_path)
 
@@ -837,6 +883,7 @@ class PodcastGenerate(BaseModel):
     lang: Optional[str] = 'en'
     api_key: Optional[str] = None
     hf_token: Optional[str] = None
+    model: Optional[str] = None
 
 class PodcastProgressUpdate(BaseModel):
     chapter_index: int = 0
@@ -1152,6 +1199,7 @@ async def generate_podcast_route(username: str, podcast: PodcastGenerate, reques
         "lang": podcast.lang or "en",
         "api_key": podcast.api_key,
         "hf_token": podcast.hf_token,
+        "model": podcast.model,
         "chapters": chapters,
     }
     audiobook_worker.save_manifest(podcast_id, manifest)
@@ -1228,6 +1276,7 @@ async def retry_podcast_route(username: str, podcast_id: str, request: Request):
             "lang": podcast_data.get("lang", "en"),
             "api_key": podcast_data.get("api_key"),
             "hf_token": podcast_data.get("hf_token"),
+            "model": podcast_data.get("model"),
             "chapters": chapters,
         }
         audiobook_worker.save_manifest(podcast_id, manifest)

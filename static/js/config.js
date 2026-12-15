@@ -32,6 +32,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const downloadStatus = document.getElementById('download-status');
     const googleVoiceInput = document.getElementById('google-voice');
     const GEMINI_API_KEY_STORAGE_KEY = 'geminiApiKey';
+    const openrouterApiKeyInput = document.getElementById('openrouter-api-key');
+    const toggleOpenrouterApiKeyBtn = document.getElementById('toggle-openrouter-api-key');
+    const OPENROUTER_API_KEY_STORAGE_KEY = 'openrouterApiKey';
+    const openrouterModelSelect = document.getElementById('openrouter-model');
+    const OPENROUTER_MODEL_STORAGE_KEY = 'openrouterModel';
     const hfTokenInput = document.getElementById('hf-token');
     const toggleHfTokenBtn = document.getElementById('toggle-hf-token');
     const HF_TOKEN_STORAGE_KEY = 'hfToken';
@@ -44,6 +49,63 @@ document.addEventListener('DOMContentLoaded', () => {
     googleVoiceInput.addEventListener('input', () => {
         localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, googleVoiceInput.value);
     });
+
+    // OpenRouter API key
+    openrouterApiKeyInput.value = localStorage.getItem(OPENROUTER_API_KEY_STORAGE_KEY) ?? '';
+
+    openrouterApiKeyInput.addEventListener('input', () => {
+        localStorage.setItem(OPENROUTER_API_KEY_STORAGE_KEY, openrouterApiKeyInput.value.trim());
+    });
+
+    toggleOpenrouterApiKeyBtn.addEventListener('click', () => {
+        const isHidden = openrouterApiKeyInput.type === 'password';
+        openrouterApiKeyInput.type = isHidden ? 'text' : 'password';
+        toggleOpenrouterApiKeyBtn.textContent = isHidden ? 'Hide' : 'Show';
+    });
+
+    async function getOpenrouterModels() {
+        try {
+            const apiKey = localStorage.getItem(OPENROUTER_API_KEY_STORAGE_KEY);
+            const url = apiKey
+                ? `/api/openrouter_models?api_key=${encodeURIComponent(apiKey)}`
+                : '/api/openrouter_models';
+            const response = await fetch(url);
+            if (!response.ok) {
+                throw new Error('Failed to fetch OpenRouter models.');
+            }
+            const models = await response.json();
+            openrouterModelSelect.innerHTML = '';
+
+            if (!models.length) {
+                openrouterModelSelect.innerHTML = '<option value="">-- No models found --</option>';
+                return;
+            }
+
+            models.forEach(model => {
+                const option = document.createElement('option');
+                option.value = model.id;
+                option.textContent = model.name;
+                openrouterModelSelect.appendChild(option);
+            });
+
+            const savedModel = localStorage.getItem(OPENROUTER_MODEL_STORAGE_KEY);
+            if (savedModel && models.some(m => m.id === savedModel)) {
+                openrouterModelSelect.value = savedModel;
+            } else {
+                openrouterModelSelect.value = models[0].id;
+                localStorage.setItem(OPENROUTER_MODEL_STORAGE_KEY, models[0].id);
+            }
+        } catch (error) {
+            console.error('Error fetching OpenRouter models:', error);
+            openrouterModelSelect.innerHTML = '<option value="">-- Error loading models --</option>';
+        }
+    }
+
+    openrouterModelSelect.addEventListener('change', () => {
+        localStorage.setItem(OPENROUTER_MODEL_STORAGE_KEY, openrouterModelSelect.value);
+    });
+
+    getOpenrouterModels();
 
     // Hugging Face token (used by Phonon for gated repositories)
     hfTokenInput.value = localStorage.getItem(HF_TOKEN_STORAGE_KEY) ?? '';
