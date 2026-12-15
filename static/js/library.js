@@ -1,4 +1,4 @@
-import { attachContentPreview } from './preview.js';
+import { attachContentPreview, hideContentPreview } from './preview.js';
 
 // Suggested famous books from Project Gutenberg to teach users about file importing
 const GUTENBERG_SUGGESTIONS = [
@@ -95,9 +95,15 @@ export function createFileGrid(items, options = {}) {
         iconDiv.className = 'text-indigo-500 dark:text-indigo-400 text-2xl mb-2';
         iconDiv.innerHTML = item.iconHtml || getFileIconHtml(item.type);
 
+        const rawTitle = item.title ?? item.name ?? 'Untitled';
+        const displayTitle = rawTitle.length > 50 ? `${rawTitle.slice(0, 47)}...` : rawTitle;
+
         const itemTitle = document.createElement('h4');
         itemTitle.className = 'font-bold text-sm text-gray-800 dark:text-gray-200 mb-1 break-words';
-        itemTitle.textContent = item.title ?? item.name ?? 'Untitled';
+        itemTitle.textContent = displayTitle;
+        if (rawTitle.length > 50) {
+            itemTitle.title = rawTitle;
+        }
 
         const itemSubtitle = document.createElement('p');
         itemSubtitle.className = 'text-xs text-gray-500 dark:text-gray-400 mb-3';
@@ -126,6 +132,16 @@ export function createFileGrid(items, options = {}) {
             openBtn.className = 'inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-900/40 dark:text-indigo-300 dark:hover:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-700 transition-colors duration-150';
             openBtn.innerHTML = `<i class="fas fa-external-link-alt"></i> ${item.actionLabel || 'Open File'}`;
             card.appendChild(openBtn);
+        } else if (item.onClick) {
+            const openBtn = document.createElement('button');
+            openBtn.type = 'button';
+            openBtn.className = 'inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-900/40 dark:text-indigo-300 dark:hover:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-700 transition-colors duration-150';
+            openBtn.innerHTML = `<i class="fas fa-book-open"></i> ${item.actionLabel || 'Open Book'}`;
+            openBtn.addEventListener('click', (e) => {
+                hideContentPreview();
+                item.onClick(e);
+            });
+            card.appendChild(openBtn);
         }
 
         // Attach content preview on card hover
@@ -135,7 +151,7 @@ export function createFileGrid(items, options = {}) {
                 badge: item.format || (item.type ? item.type.split('/').pop().toUpperCase() : 'FILE'),
                 iconHtml: item.iconHtml || getFileIconHtml(item.type),
                 details: item.subtitle ?? item.author ?? '',
-                progress: item.downloadUrl ? 'Ready to download' : 'Uploaded document',
+                progress: item.progress || (item.downloadUrl ? 'Ready to download' : 'Uploaded document'),
                 snippet: item.description || item.snippet || `Click to download or open "${item.title ?? item.name}". Import into OpenWebTTS to read and synthesize speech.`
             };
         });
@@ -198,7 +214,8 @@ function createGutenbergSection() {
  * @param {Array<Object>} files An array of file objects, each with at least 'name' and 'type'.
  * @returns {HTMLElement} The container div element with the file grid.
  */
-export function createUserFiles(files) {
+export function createUserFiles(files, options = {}) {
+    const { onlineBooks = [], onOpenBook = null } = options;
 
     const sectionHeader = document.createElement('div');
     sectionHeader.className = 'col-span-full mb-6 border-gray-200 dark:border-gray-700';
@@ -222,6 +239,16 @@ export function createUserFiles(files) {
 
     container.appendChild(sectionHeader);
 
+    const bookItems = (onlineBooks || []).map(book => ({
+        title: book.title || 'Untitled Book',
+        subtitle: 'Saved Book',
+        type: 'book',
+        format: 'BOOK',
+        progress: 'Saved in account',
+        actionLabel: 'Open Book',
+        onClick: onOpenBook ? () => onOpenBook(book) : undefined
+    }));
+
     const fileItems = (files || []).map(file => {
         const detailParts = [];
         if (file.size) detailParts.push(`Size: ${file.size}`);
@@ -236,7 +263,7 @@ export function createUserFiles(files) {
     });
 
     container.appendChild(
-        createFileGrid(fileItems, {
+        createFileGrid([...bookItems, ...fileItems], {
             emptyMessage: [
                 '404: Bookshelves are suspiciously empty.',
                 'The Library of Alexandria (currently out of stock).',
@@ -259,7 +286,7 @@ export function createUserFiles(files) {
  * @param {string} currentUser The username of the currently logged-in user.
  * @returns {Promise<HTMLElement>} A promise that resolves to the container div element with the PDF grid.
  */
-export async function renderUserPdfs(currentUser) {
+export async function renderUserPdfs(currentUser, options = {}) {
     try {
         const response = await fetch(`/api/users/${currentUser}/pdfs`);
         if (!response.ok) {
@@ -274,7 +301,7 @@ export async function renderUserPdfs(currentUser) {
             url: pdf.content
         }));
 
-        return createUserFiles(pdfsForGrid);
+        return createUserFiles(pdfsForGrid, options);
     } catch (error) {
         console.error('Error rendering user PDFs:', error);
         const errorContainer = document.createElement('div');

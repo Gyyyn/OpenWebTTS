@@ -190,8 +190,15 @@ export function renderLocalBooks(appState) {
  * Renders the local book list in the sidebar.
  * @param {object} appState The main appState object.
  */
-export function renderOnlineBooks(appState) {   
-    if (appState.variables.onlineBooks.length < 1) return;
+let lastLibraryBooksKey = null;
+
+export function renderOnlineBooks(appState) {
+    const booksKey = JSON.stringify((appState.variables.onlineBooks || []).map(b => `${b.id}:${b.title}`));
+    if (booksKey !== lastLibraryBooksKey && document.getElementById('library-file-grid') && appState.functions?.showLibrary) {
+        lastLibraryBooksKey = booksKey;
+        appState.functions.showLibrary();
+    }
+    if (!appState.elements.onlineBookList || appState.variables.onlineBooks.length < 1) return;
     appState.elements.onlineBookList.innerHTML = '';
     appState.variables.onlineBooks.forEach(book => {
         const li = createBookListItem(appState, book, 'online');

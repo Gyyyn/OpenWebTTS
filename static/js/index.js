@@ -1297,18 +1297,30 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function showLibrary() {
-        // First reset the book view.
-        setActiveBook(null);
-        // Remove existing library if present
-        const existingLibrary = document.getElementById('library-file-grid');
-        if (existingLibrary) existingLibrary.remove();
+        if (appState.variables.isRefreshingLibrary) return;
+        appState.variables.isRefreshingLibrary = true;
+        try {
+            // First reset the book view.
+            setActiveBook(null);
+            // Remove existing library if present
+            const existingLibrary = document.getElementById('library-file-grid');
+            if (existingLibrary) existingLibrary.remove();
 
-        appState.elements.libraryBtn.classList.add('bg-indigo-100', 'dark:bg-indigo-900', 'dark:bg-opacity-30');
-        appState.elements.bookView.classList.add('hidden');
+            appState.elements.libraryBtn.classList.add('bg-indigo-100', 'dark:bg-indigo-900', 'dark:bg-opacity-30');
+            appState.elements.bookView.classList.add('hidden');
 
-        if (appState.variables.currentUser)
-        appState.elements.mainDiv.appendChild(await renderUserPdfs(appState.variables.currentUser));
-        else appState.elements.mainDiv.appendChild(createUserFiles([]));
+            const libraryOptions = {
+                onlineBooks: appState.variables.onlineBooks || [],
+                onOpenBook: (book) => setActiveBook({ ...book, source: 'online' })
+            };
+
+            if (appState.variables.currentUser)
+                appState.elements.mainDiv.appendChild(await renderUserPdfs(appState.variables.currentUser, libraryOptions));
+            else
+                appState.elements.mainDiv.appendChild(createUserFiles([], libraryOptions));
+        } finally {
+            appState.variables.isRefreshingLibrary = false;
+        }
     }
 
     appState.elements.libraryBtn.addEventListener('click', showLibrary);
@@ -2961,6 +2973,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     appState.functions.setActiveBook = setActiveBook;
+    appState.functions.showLibrary = showLibrary;
     appState.functions.renameBook = renameBook;
     appState.functions.renameOnlineBook = renameOnlineBook;
     appState.functions.deleteBook = deleteBook;
